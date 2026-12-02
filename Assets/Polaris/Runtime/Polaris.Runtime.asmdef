@@ -1,0 +1,5 @@
+{
+  "name": "Polaris.Runtime",
+  "rootNamespace": "Polaris",
+  "references": ["Unity.InputSystem"]
+}

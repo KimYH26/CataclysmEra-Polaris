@@ -1,0 +1,21 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="FieldConsole.uss" />
+    <ui:VisualElement name="screen" picking-mode="Ignore">
+        <ui:VisualElement name="hud" picking-mode="Ignore">
+            <ui:VisualElement class="instrument" picking-mode="Ignore">
+                <ui:Label text="POLARIS   /   EXPEDITION" class="eyebrow" />
+                <ui:Label name="objective" />
+                <ui:Label name="vitals" />
+            </ui:VisualElement>
+            <ui:Label name="reticle" text="+" />
+            <ui:Label name="notice" />
+        </ui:VisualElement>
+        <ui:VisualElement name="panel">
+            <ui:Label name="kicker" class="eyebrow" />
+            <ui:Label name="heading" />
+            <ui:Label name="description" />
+            <ui:Label name="report" />
+            <ui:Button name="action" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

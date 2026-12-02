@@ -1,0 +1,8 @@
+# 에셋 출처
+
+| 항목 | 출처 및 사용 범위 |
+| --- | --- |
+| 게임 기획 | 사용자가 제공한 2026-12-02 개발 지침서. 원문은 `GAME_DESIGN.md`에 보관한다. |
+| 테스트 맵 및 UI | 프로젝트에서 제작한 Unity 기본 도형 배치, 저폴리 암석 메시, 머티리얼, UI Toolkit 화면. 별도 서드파티 아트·폰트·음원은 반입하지 않았다. |
+| 엔진 템플릿 | Unity Hub에 설치된 Universal 3D 템플릿 `com.unity.template.urp-blank` 17.2.6의 렌더링 설정과 입력 기본 에셋을 사용했다. [원본 라이선스 고지](Licenses/Unity-URP-Template.md)를 함께 보관한다. |
+| Unity 패키지 | URP, Input System, UI Toolkit 및 Unity Transport 등은 Unity 엔진과 Package Manager로 제공된다. 직접 의존성과 해석된 버전은 `Packages/manifest.json`과 `Packages/packages-lock.json`에서 확인한다. 패키지별 라이선스와 고지는 설치된 패키지의 라이선스 파일을 따른다. |

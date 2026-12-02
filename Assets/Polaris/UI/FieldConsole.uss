@@ -1,0 +1,15 @@
+#screen { flex-grow: 1; justify-content: center; padding-left: 7%; color: rgb(232, 241, 230); }
+#panel, .instrument { background-color: rgba(14, 32, 39, 0.96); border-left-width: 4px; border-left-color: rgb(148, 225, 190); }
+#panel { width: 510px; max-width: 90%; padding: 30px; }
+.eyebrow { color: rgb(147, 224, 190); font-size: 13px; -unity-font-style: bold; letter-spacing: 2px; }
+#heading { font-size: 38px; -unity-font-style: bold; margin-top: 12px; margin-bottom: 10px; }
+#description { font-size: 19px; white-space: normal; }
+#report { font-size: 14px; color: rgb(177, 203, 206); margin-top: 16px; white-space: normal; }
+#action { align-self: flex-start; margin-top: 22px; margin-left: 0; padding: 8px 19px; background-color: rgb(154, 225, 191); color: rgb(14, 40, 40); -unity-font-style: bold; font-size: 17px; }
+#action:hover { background-color: rgb(196, 245, 216); }
+#hud { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
+.instrument { position: absolute; left: 24px; top: 20px; padding: 13px 18px; }
+#objective { font-size: 21px; margin-top: 4px; }
+#vitals { color: rgb(175, 201, 201); font-size: 14px; margin-top: 5px; }
+#reticle { position: absolute; left: 50%; top: 50%; translate: -50% -50%; color: white; font-size: 20px; -unity-text-outline-width: 1px; -unity-text-outline-color: rgb(18, 40, 46); }
+#notice { position: absolute; align-self: center; bottom: 13%; font-size: 19px; padding: 8px 16px; background-color: rgba(15, 35, 40, 0.93); }
