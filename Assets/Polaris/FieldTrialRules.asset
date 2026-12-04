@@ -13,7 +13,29 @@ MonoBehaviour:
   m_Name: FieldTrialRules
   m_EditorClassIdentifier: Polaris.Runtime::Polaris.FieldRules
   startingHealth: 100
+  issuedCarbine: {fileID: 5859678270913614497, guid: 0628ec66003a89f4e929f5e112127361, type: 3}
+  testCreature: {fileID: 1232021778152163909, guid: 1d5683ac78de4b94fafe8e2798cb077d, type: 3}
+  fieldNavigation: {fileID: 23800000, guid: 7acea2e56de29fc469f2567079328b5a, type: 2}
+  creatureSpawn: {x: 6.2, y: 0, z: 5.2}
   sampleBaseValue: 120
+  stationSampleMassKg: 0.8
+  creatureSampleMassKg: 0.6
+  creatureSampleBaseValue: 180
+  packSlots: 2
+  baseCarryLimitKg: 2
+  kgPerPackSlot: 1.5
+  packUpgradeCosts: 78000000f0000000
+  additionalSamples:
+  - id: west-soil
+    label: Soil core
+    massKg: 1.4
+    baseValue: 90
+    position: {x: -6, y: 0.31, z: 7}
+  - id: east-rock
+    label: Rock fragment
+    massKg: 2.1
+    baseValue: 150
+    position: {x: 4.8, y: 0.28, z: 12.2}
   hazardDamage: 20
   integrityLossPerDamage: 1
   hazardInterval: 1.2

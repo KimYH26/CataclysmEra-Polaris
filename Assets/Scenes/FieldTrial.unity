@@ -11302,7 +11302,6 @@ MonoBehaviour:
   rules: {fileID: 11400000, guid: 67eb7f98b5e38714dbdd9afb2e3f5679, type: 2}
   explorer: {fileID: 1650186424}
   insertion: {fileID: 2108944700}
-  sampleStation: {fileID: 1480202860}
   sampleCanister: {fileID: 1495603108}
   returnBeacon: {fileID: 195163069}
   hazard: {fileID: 1737974708}

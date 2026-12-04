@@ -4,6 +4,11 @@
 .eyebrow { color: rgb(147, 224, 190); font-size: 13px; -unity-font-style: bold; letter-spacing: 2px; }
 #heading { font-size: 38px; -unity-font-style: bold; margin-top: 12px; margin-bottom: 10px; }
 #description { font-size: 19px; white-space: normal; }
+#camp-research { font-size: 20px; -unity-font-style: bold; color: rgb(154, 225, 191); margin-top: 14px; }
+#camp-pack-status { color: rgb(195, 216, 210); margin-top: 4px; font-size: 15px; white-space: normal; }
+#upgrade-pack { align-self: flex-start; margin: 8px 0 0 0; padding: 6px 12px; background-color: rgb(38, 67, 71); color: rgb(232, 241, 230); font-size: 15px; }
+#upgrade-pack:hover { background-color: rgb(50, 86, 87); }
+#upgrade-pack:disabled { background-color: rgb(35, 50, 56); color: rgb(160, 177, 179); }
 #report { font-size: 14px; color: rgb(177, 203, 206); margin-top: 16px; white-space: normal; }
 #action { align-self: flex-start; margin-top: 22px; margin-left: 0; padding: 8px 19px; background-color: rgb(154, 225, 191); color: rgb(14, 40, 40); -unity-font-style: bold; font-size: 17px; }
 #action:hover { background-color: rgb(196, 245, 216); }
@@ -11,5 +16,32 @@
 .instrument { position: absolute; left: 24px; top: 20px; padding: 13px 18px; }
 #objective { font-size: 21px; margin-top: 4px; }
 #vitals { color: rgb(175, 201, 201); font-size: 14px; margin-top: 5px; }
+#carry-weight { color: rgb(195, 216, 210); font-size: 15px; margin-top: 4px; }
+#carry-weight.heavy, #pack-load.heavy { color: rgb(255, 204, 135); }
 #reticle { position: absolute; left: 50%; top: 50%; translate: -50% -50%; color: white; font-size: 20px; -unity-text-outline-width: 1px; -unity-text-outline-color: rgb(18, 40, 46); }
 #notice { position: absolute; align-self: center; bottom: 13%; font-size: 19px; padding: 8px 16px; background-color: rgba(15, 35, 40, 0.93); }
+.shortcut { color: rgb(147, 224, 190); font-size: 13px; margin-top: 6px; }
+#pack { position: absolute; right: 3%; top: 15%; width: 405px; max-width: 62%; max-height: 74%; padding: 22px; background-color: rgba(14, 32, 39, 0.97); border-left-width: 4px; border-left-color: rgb(148, 225, 190); display: none; }
+.pack-title { margin-top: 5px; font-size: 30px; -unity-font-style: bold; }
+#pack-load { color: rgb(177, 203, 206); font-size: 15px; white-space: normal; }
+#pack-breakdown { color: rgb(195, 216, 210); font-size: 14px; margin-top: 6px; margin-bottom: 12px; white-space: normal; }
+#pack-items { flex-shrink: 1; min-height: 55px; }
+.ammo-row { flex-direction: row; align-items: center; min-height: 38px; margin-bottom: 4px; }
+#reserve-total, #ground-total { width: 84px; font-size: 14px; color: rgb(195, 216, 210); }
+#ground-total { color: rgb(255, 204, 135); }
+#drop-count, #take-count { flex-grow: 1; min-width: 45px; margin-right: 10px; }
+.ammo-row .unity-base-slider__tracker { background-color: rgb(112, 144, 143); }
+.ammo-row .unity-base-slider__dragger { background-color: rgb(154, 225, 191); }
+.ammo-row Button { width: 147px; padding: 6px 3px; font-size: 14px; background-color: rgb(38, 67, 71); color: rgb(232, 241, 230); }
+.ammo-row Button:hover { background-color: rgb(50, 86, 87); }
+.ammo-row Button:disabled { color: rgb(155, 174, 173); background-color: rgb(35, 50, 56); }
+.pack-row { flex-direction: row; align-items: center; padding: 10px 0; border-top-color: rgb(72, 98, 98); border-top-width: 1px; }
+.pack-item-info { flex-grow: 1; flex-shrink: 1; }
+.pack-item-name { font-size: 18px; -unity-font-style: bold; }
+.pack-details { color: rgb(187, 211, 208); font-size: 14px; white-space: normal; }
+.drop-item, #close-pack { padding: 5px 12px; background-color: rgb(38, 67, 71); color: rgb(232, 241, 230); }
+#close-pack { align-self: flex-start; margin-top: 14px; }
+#weapon-hud { position: absolute; right: 24px; bottom: 20px; min-width: 172px; padding: 10px 16px; background-color: rgba(14, 32, 39, 0.94); border-right-width: 3px; border-right-color: rgb(148, 225, 190); }
+#ammo-count { font-size: 24px; -unity-font-style: bold; }
+#weapon-state { color: rgb(188, 211, 208); font-size: 14px; }
+#creature-hit { display: none; position: absolute; top: 55%; align-self: center; padding: 4px 10px; background-color: rgba(14, 32, 39, 0.88); color: rgb(255, 222, 160); font-size: 15px; }

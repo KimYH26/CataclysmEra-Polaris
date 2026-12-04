@@ -1,5 +1,5 @@
 {
   "name": "Polaris.PlayTests",
-  "references": ["Polaris.Runtime", "Unity.Networking.Transport", "Unity.Collections"],
+  "references": ["Polaris.Runtime", "Unity.Networking.Transport", "Unity.Collections", "Unity.InputSystem"],
   "optionalUnityReferences": ["TestAssemblies"]
 }

@@ -6,14 +6,45 @@
                 <ui:Label text="POLARIS   /   EXPEDITION" class="eyebrow" />
                 <ui:Label name="objective" />
                 <ui:Label name="vitals" />
+                <ui:Label name="carry-weight" />
+                <ui:Label text="[Tab]  Field pack" class="shortcut" />
             </ui:VisualElement>
             <ui:Label name="reticle" text="+" />
+            <ui:Label name="creature-hit" />
             <ui:Label name="notice" />
+            <ui:VisualElement name="weapon-hud" picking-mode="Ignore">
+                <ui:Label text="FIELD CARBINE" class="eyebrow" />
+                <ui:Label name="ammo-count" />
+                <ui:Label name="weapon-state" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+        <ui:VisualElement name="pack">
+            <ui:Label text="CAMP POLARIS   /   EQUIPMENT" class="eyebrow" />
+            <ui:Label text="Field pack" class="pack-title" />
+            <ui:Label name="pack-load" />
+            <ui:Label name="pack-breakdown" />
+            <ui:VisualElement class="ammo-row">
+                <ui:Label name="reserve-total" />
+                <ui:SliderInt name="drop-count" low-value="1" high-value="24" value="1" />
+                <ui:Button name="drop-ammo" />
+            </ui:VisualElement>
+            <ui:VisualElement class="ammo-row" name="ground-ammo">
+                <ui:Label name="ground-total" />
+                <ui:SliderInt name="take-count" low-value="1" high-value="24" value="1" />
+                <ui:Button name="take-ammo" />
+            </ui:VisualElement>
+            <ui:ScrollView name="pack-items" mode="Vertical" />
+            <ui:Button name="close-pack" text="Close pack   [Tab]" />
         </ui:VisualElement>
         <ui:VisualElement name="panel">
             <ui:Label name="kicker" class="eyebrow" />
             <ui:Label name="heading" />
             <ui:Label name="description" />
+            <ui:Label name="camp-research" />
+            <ui:VisualElement name="camp-pack">
+                <ui:Label name="camp-pack-status" />
+                <ui:Button name="upgrade-pack" focusable="false" />
+            </ui:VisualElement>
             <ui:Label name="report" />
             <ui:Button name="action" />
         </ui:VisualElement>
