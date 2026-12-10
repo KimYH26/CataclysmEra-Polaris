@@ -18,6 +18,13 @@ namespace Polaris
         public FieldSample Sample { get; private set; }
         public bool CanHarvest => awaitingHarvest && source.State == CreatureState.Down;
         public bool Available => CanHarvest || canister.activeSelf;
+        internal byte State => awaitingHarvest ? (byte)2 : canister.activeSelf ? (byte)1 : (byte)0;
+        internal void Mirror(byte state, Vector3 position)
+        {
+            awaitingHarvest = state == 2;
+            if (state == 1) canister.transform.position = position;
+            if (canister.activeSelf != (state == 1)) canister.SetActive(state == 1);
+        }
         public Vector3 Position => CanHarvest ? source.transform.position : canister.transform.position;
 
         public SamplePickup(GameObject canister, string id, string label, float massKg, int baseValue,

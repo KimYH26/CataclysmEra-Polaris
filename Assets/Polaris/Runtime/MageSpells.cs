@@ -71,6 +71,7 @@ namespace Polaris
 
         internal void Reset()
         {
+            CastNumber = 0;
             Step = SpellStep.Closed;
             Prepared = null;
             LastCast = null;
@@ -169,11 +170,29 @@ namespace Polaris
 
         public bool QuickCast() => TryCast(LastCast, "Cast a spell with F to fill this slot.");
 
+        internal static int Code(Spell? s) => s.HasValue
+            ? (int)s.Value.Effect * 9 + (int)s.Value.Target * 3 + (int)s.Value.Area : -1;
+        static Spell Decode(int n) => new((SpellEffect)(n / 9), (SpellTarget)(n / 3 % 3), (SpellArea)(n % 3));
+        internal void CastRemote(int n)
+        {
+            if (n >= 0 && n < 27 && Decode(n).Available) TryCast(Decode(n), "");
+        }
+
+        internal int CastNumber { get; private set; }
+        internal Vector3 PulseOrigin => pulseOrigin;
+        internal void Mirror(int last, float cooldown, string message)
+        {
+            LastCast = last < 0 ? null : Decode(last);
+            Cooldown = cooldown;
+            if (message != Message) Notify(message);
+        }
+
         bool TryCast(Spell? selection, string emptyMessage)
         {
             if (!CanUse || Open || Cooldown > 0) return false;
             if (!selection.HasValue) return Reject(emptyMessage);
             Spell spell = selection.Value;
+            if (field.Forward(FieldTrial.Order.Spell, Code(spell))) return true;
             // Check before applying any effects and charge once, only if something changed.
             if (field.explorer.Mana < spell.ManaCost) return false;
             Vector3 player = field.explorer.transform.position;
@@ -204,6 +223,12 @@ namespace Polaris
                 (single ? spell.Target == SpellTarget.Self : (player - center).sqrMagnitude <= radiusSquared) &&
                 field.Run.Heal(spell.HealthPoints)) count++;
 
+            if (!single && spell.Effect == SpellEffect.Mend)
+                foreach (var ally in field.Team)
+                    if (ally && ally != field && ally.OnFoot &&
+                        (ally.explorer.transform.position - center).sqrMagnitude <= radiusSquared &&
+                        ally.Run.Heal(spell.HealthPoints)) count++;
+
             foreach (var creature in creatures)
             {
                 if (creature.Health <= 0) continue;
@@ -221,7 +246,8 @@ namespace Polaris
             Cooldown = spell.Cooldown;
             LastCast = spell;
             Notify($"{spell.Effect}   /   {count} affected");
-            pulse ??= new SpellRing(field, field.transform);
+            CastNumber++;
+            pulse ??= new SpellRing(field, field.WorldRoot);
             pulseOrigin = center + Vector3.up * 0.18f;
             pulseRadius = single ? 0.85f : spell.Radius;
             pulseTime = 0.55f;

@@ -146,6 +146,21 @@
                         <ui:Label name="camp-pack-status" />
                         <ui:Button name="upgrade-pack" focusable="false" />
                     </ui:VisualElement>
+                    <ui:VisualElement name="room">
+                        <ui:VisualElement name="room-mode">
+                            <ui:Label text="CO-OP" class="eyebrow" />
+                            <ui:Button name="internet-mode" text="Internet" focusable="false" />
+                            <ui:Button name="lan-mode" text="LAN" focusable="false" />
+                        </ui:VisualElement>
+                        <ui:VisualElement name="join-row">
+                            <ui:Button name="host-room" text="Host" focusable="false" />
+                            <ui:TextField name="host-address" max-length="45" />
+                            <ui:Button name="join-room" text="Join" focusable="false" />
+                        </ui:VisualElement>
+                        <ui:Button name="copy-code" focusable="false" tooltip="Copy the room code" />
+                        <ui:Label name="room-status" />
+                        <ui:Button name="leave-room" focusable="false" />
+                    </ui:VisualElement>
                     <ui:Label name="report" />
                 </ui:VisualElement>
                 <ui:VisualElement name="departure">

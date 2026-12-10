@@ -48,6 +48,14 @@ namespace Polaris
         public bool Aiming { get; private set; }
         public bool ShowingImpact => impactLeft > 0f;
         internal event System.Action ShotSound;
+        internal AudioClip ReportSound => fireSound;
+
+        internal void SyncStock(int loaded, int reserve, float remaining)
+        {
+            Loaded = loaded;
+            Reserve = reserve;
+            ReloadRemaining = remaining;
+        }
 
         public void Initialize(Camera camera, Transform worldRoot)
         {

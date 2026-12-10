@@ -31,7 +31,7 @@ namespace Polaris
         internal void Hear(Vector3 origin, bool loud)
         {
             if (!blind || State == CreatureState.Down || State == CreatureState.Frozen ||
-                trial.Paused || trial.Aboard || trial.Run.Phase != ExpeditionPhase.InField) return;
+                !trial.Simulating) return;
             float range = loud ? shotRange : stepRange;
             if ((origin - transform.position).sqrMagnitude <= range * range)
                 pendingNoise = origin;
@@ -50,9 +50,13 @@ namespace Polaris
                 strikeLeft = StrikeDuration;
                 cooldown = attackInterval;
                 State = CreatureState.Return;
-                Vector3 offset = trial.explorer.transform.position - target;
-                if (Mathf.Abs(offset.y) <= 1.6f && offset.x * offset.x + offset.z * offset.z <= slamRadius * slamRadius)
-                    trial.ApplyExplorerDamage(attackDamage, "Listener slam!", causesBleeding: true);
+                foreach (var member in trial.Team)
+                {
+                    if (!member || !member.OnFoot) continue;
+                    Vector3 offset = member.explorer.transform.position - target;
+                    if (Mathf.Abs(offset.y) <= 1.6f && offset.x * offset.x + offset.z * offset.z <= slamRadius * slamRadius)
+                        member.ApplyExplorerDamage(attackDamage, "Listener slam!", causesBleeding: true);
+                }
                 return;
             }
             if (strikeLeft > 0f) return;

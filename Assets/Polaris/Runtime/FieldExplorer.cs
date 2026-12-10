@@ -25,6 +25,18 @@ namespace Polaris
         float untilStep;
         internal event System.Action SprintStep;
         public Camera View => view;
+        internal bool Grounded => body && body.isGrounded;
+        internal void SyncMana(float value) => mana = value;
+
+        internal void ConfigureRemote(Vector3 eye)
+        {
+            body = GetComponent<CharacterController>();
+            body.enabled = false;
+            view = new GameObject("Remote view").AddComponent<Camera>();
+            view.enabled = false;
+            view.transform.SetParent(transform,false);
+            view.transform.localPosition = eye;
+        }
         public float Fatigue { get; private set; }
         public bool Exhausted { get; private set; }
         public int MaxMana { get; private set; }

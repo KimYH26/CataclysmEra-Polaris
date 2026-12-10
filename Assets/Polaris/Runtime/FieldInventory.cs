@@ -24,6 +24,7 @@ namespace Polaris
         }
 
         internal void Damage(float loss) => Integrity = Math.Max(0f, Integrity - loss);
+        internal void SyncIntegrity(float value) => Integrity = value;
     }
 
     public sealed class FieldInventory
@@ -87,6 +88,19 @@ namespace Polaris
             if (!items.Remove(sample)) return false;
             Revision++;
             return true;
+        }
+
+        internal void Mirror(FieldSample sample, bool carried, float integrity)
+        {
+            bool present = items.Contains(sample);
+            if (present != carried)
+            {
+                if (carried) items.Add(sample);
+                else items.Remove(sample);
+                Revision++;
+            }
+            if (present && sample.Integrity != integrity) Revision++;
+            sample.SyncIntegrity(integrity);
         }
 
         internal void ClearTonics()

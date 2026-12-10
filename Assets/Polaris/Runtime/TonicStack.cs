@@ -49,6 +49,15 @@ namespace Polaris
         internal void MoveToGround(int count) => Count -= count;
         internal void MoveToPack(int count) => Count += count;
 
+        internal void Mirror(int count, float recovery, float reset, float gain)
+        {
+            Count = count;
+            NextRecovery = recovery;
+            remaining = reset;
+            LastGain = gain;
+            feedbackSeconds = gain > 0 ? 1f : 0f;
+        }
+
         internal void Consume(float gain)
         {
             LastGain = gain;

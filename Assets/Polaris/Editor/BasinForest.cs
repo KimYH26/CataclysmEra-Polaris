@@ -56,7 +56,9 @@ namespace Polaris.Editor
             return old;
         }
 
-        void Build(FieldTrial trial)
+        bool outer;
+
+        internal void Build(FieldTrial trial)
         {
             field = trial;
             var basin = field.sampleCanister.transform.parent;
@@ -96,6 +98,13 @@ namespace Polaris.Editor
             Trees(young,true);
             Brush(shrubs,620,false);
             Brush(ferns,1250,true);
+            // Keep the original station clearing and seeded inner forest stable.
+            outer = true;
+            landmarks.Add(XZ(field.rules.listenerHabitat));
+            Trees(tall,false);
+            Trees(young,true);
+            Brush(shrubs,1350,false);
+            Brush(ferns,2100,true);
             Physics.SyncTransforms();
             Chart();
             BasinSunlight.Bake(basin);
@@ -117,8 +126,8 @@ namespace Polaris.Editor
         static bool Road(Vector2 p, float margin)
         {
             float x=Mathf.Abs(p.x), z=Mathf.Abs(p.y-3);
-            return (x<32+margin && z<38+margin && (x>28-margin || z>34-margin))
-                || (x<6+margin && z>34-margin) || (z<6+margin && x>28-margin);
+            return (x<76+margin && z<90+margin && (x>72-margin || z>86-margin))
+                || (x<6+margin && z>86-margin) || (z<6+margin && x>72-margin);
         }
 
         float Ground(Vector2 p)
@@ -130,7 +139,14 @@ namespace Polaris.Editor
         bool Site(Vector2 p, float margin, out Vector3 position)
         {
             position=default;
-            if (Mathf.Abs(p.x)>43.4f || Mathf.Abs(p.y-3)>51.4f || Road(p,margin)) return false;
+            float x=Mathf.Abs(p.x), z=Mathf.Abs(p.y-3);
+            if (outer)
+            {
+                if ((x<27 && z<33) || Road(p,margin)) return false;
+            }
+            else if (x>43.4f || z>51.4f ||
+                (x<32+margin && z<38+margin && (x>28-margin || z>34-margin)) ||
+                (x<6+margin && z>34-margin) || (z<6+margin && x>28-margin)) return false;
             foreach (var mark in landmarks)
                 if ((mark-p).sqrMagnitude < Mathf.Pow(1.15f+margin,2)) return false;
             position = new Vector3(p.x,Ground(p),p.y);
@@ -155,12 +171,12 @@ namespace Polaris.Editor
             return plant.gameObject;
         }
 
-        Vector2 Point() => new(Range(-43,43),Range(-48,54));
+        Vector2 Point() => outer ? new(Range(-87,87),Range(-100,106)) : new(Range(-43,43),Range(-48,54));
 
         void Trees(Mesh[] models, bool young)
         {
-            var parent=Group(forest,young?"Understory":"Canopy");
-            int attempts=young ? 2400 : 5200;
+            var parent=Group(forest,(outer?"Outer ":"")+(young?"Understory":"Canopy"));
+            int attempts=outer ? (young ? 5500 : 17000) : (young ? 2400 : 5200);
             for (int i=0;i<attempts;i++)
             {
                 var p=Point();
@@ -195,7 +211,7 @@ namespace Polaris.Editor
 
         void Brush(Mesh[] models, int count, bool fern)
         {
-            var parent=Group(forest,fern?"Forest floor":"Thickets");
+            var parent=Group(forest,(outer?"Outer ":"")+(fern?"Forest floor":"Thickets"));
             int planted=0;
             for (int i=0;i<count*8 && planted<count;i++)
             {
@@ -217,15 +233,15 @@ namespace Polaris.Editor
 
         void Chart()
         {
-            const int size=520;
+            const int size=832;
             var pixels=new Color[size*size];
-            Vector2 World(int x,int y) => new((x+0.5f)/5-52,(y+0.5f)/5-49);
+            Vector2 World(int x,int y) => new((x+0.5f)/4-104,(y+0.5f)/4-101);
             for (int y=0;y<size;y++)
             for (int x=0;x<size;x++)
             {
                 var p=World(x,y);
                 Color c=new Color32(33,54,58,255);
-                if (Mathf.Abs(p.x)<44)
+                if (Mathf.Abs(p.x)<88)
                 {
                     float h=Ground(p);
                     c=Color.Lerp(new Color32(77,108,86,255),new Color32(183,174,125,255),h/4.6f);
@@ -243,8 +259,8 @@ namespace Polaris.Editor
             }
             foreach (var crown in crowns)
             {
-                int cx=Mathf.RoundToInt((crown.x+52)*5), cy=Mathf.RoundToInt((crown.y+49)*5);
-                int r=Mathf.RoundToInt(crown.z*7);
+                int cx=Mathf.RoundToInt((crown.x+104)*4), cy=Mathf.RoundToInt((crown.y+101)*4);
+                int r=Mathf.RoundToInt(crown.z*5.6f);
                 for (int y=cy-r;y<=cy+r;y++)
                 for (int x=cx-r;x<=cx+r;x++)
                 {

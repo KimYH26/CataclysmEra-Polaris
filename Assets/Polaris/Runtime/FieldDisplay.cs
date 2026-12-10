@@ -35,6 +35,15 @@ namespace Polaris
         int offeredPackLevel;
         FieldMap map;
         CampLoadoutDisplay loadout;
+        VisualElement room, roomMode, joinRow, supplies;
+        TextField address;
+        Button hostRoom, joinRoom, leaveRoom;
+        Button internetMode, lanMode, copyCode;
+        bool lan, copied;
+        string lastAddress = "127.0.0.1", lastCode = "";
+        Label roomStatus;
+        internal bool EditingAddress => address?.panel?.focusController.focusedElement is VisualElement focus &&
+            (focus == address || address.Contains(focus));
         public bool EditingLoadout => loadout != null && loadout.Editing;
         SpellWheel wheel;
         VisualElement ride, fade;
@@ -49,6 +58,25 @@ namespace Polaris
         {
             var root = GetComponent<UIDocument>().rootVisualElement;
             map = new FieldMap(root);
+            room = root.Q("room");
+            roomMode = root.Q("room-mode");
+            joinRow = root.Q("join-row");
+            supplies = root.Q("loadout");
+            address = root.Q<TextField>("host-address");
+            roomStatus = root.Q<Label>("room-status");
+            hostRoom = root.Q<Button>("host-room");
+            joinRoom = root.Q<Button>("join-room");
+            leaveRoom = root.Q<Button>("leave-room");
+            internetMode = root.Q<Button>("internet-mode");
+            lanMode = root.Q<Button>("lan-mode");
+            copyCode = root.Q<Button>("copy-code");
+            internetMode.clicked += SelectInternet;
+            lanMode.clicked += SelectLan;
+            copyCode.clicked += CopyCode;
+            SetMode(false);
+            hostRoom.clicked += HostRoom;
+            joinRoom.clicked += JoinRoom;
+            leaveRoom.clicked += LeaveRoom;
             loadout = new CampLoadoutDisplay(root);
             wheel = new SpellWheel(root);
             conditions = new FieldConditions(root);
@@ -129,6 +157,12 @@ namespace Polaris
         {
             if (reloadRing != null) reloadRing.generateVisualContent -= DrawReloadRing;
             conditions?.Detach();
+            if (hostRoom != null) hostRoom.clicked -= HostRoom;
+            if (joinRoom != null) joinRoom.clicked -= JoinRoom;
+            if (leaveRoom != null) leaveRoom.clicked -= LeaveRoom;
+            if (internetMode != null) internetMode.clicked -= SelectInternet;
+            if (lanMode != null) lanMode.clicked -= SelectLan;
+            if (copyCode != null) copyCode.clicked -= CopyCode;
             loadout?.Detach();
             wheel?.Detach();
             healthTonics?.Detach();
@@ -332,6 +366,83 @@ namespace Polaris
             fatiguePanel.EnableInClassList("tired", tired);
         }
 
+        void SelectInternet() => SetMode(false);
+        void SelectLan() => SetMode(true);
+        void SetMode(bool local)
+        {
+            if (lan != local) trial?.party?.ClearNotice();
+            if (lan) lastAddress = address.value;
+            else lastCode = address.value;
+            lan = local;
+            internetMode.EnableInClassList("selected", !lan);
+            lanMode.EnableInClassList("selected", lan);
+            address.SetValueWithoutNotify(lan ? lastAddress : lastCode);
+            address.textEdition.placeholder = lan ? "Host IPv4" : "Room code";
+            address.tooltip = lan ? "Host IPv4 address" : "Paste the code from your host";
+        }
+        void HostRoom()
+        {
+            copied = false;
+            if (lan) trial.party.Open(true,"");
+            else _ = trial.party.OpenInternet(true,"");
+        }
+        void JoinRoom()
+        {
+            if (lan) trial.party.Open(false,address.value);
+            else _ = trial.party.OpenInternet(false,address.value);
+        }
+        void CopyCode()
+        {
+            if (string.IsNullOrEmpty(trial.party.JoinCode)) return;
+            GUIUtility.systemCopyBuffer = trial.party.JoinCode;
+            copied = true;
+        }
+        void LeaveRoom() => trial.party.Close();
+
+        internal void RenderParty(FieldTrial field)
+        {
+            var p = field.party;
+            if (p == null) return;
+            bool active = field.Run.Phase == ExpeditionPhase.InField;
+            room.style.display = !active || (field.Paused && p.Online) ? DisplayStyle.Flex : DisplayStyle.None;
+            if (active && !field.Paused) return;
+            bool busy = p.Online || p.Connecting;
+            roomMode.style.display = joinRow.style.display = busy ? DisplayStyle.None : DisplayStyle.Flex;
+            leaveRoom.style.display = busy ? DisplayStyle.Flex : DisplayStyle.None;
+            leaveRoom.text = p.Connecting ? "Cancel" : p.Guest ? "Leave room" : "Close room for everyone";
+            bool share = !string.IsNullOrEmpty(p.JoinCode) && !p.Running;
+            copyCode.style.display = share ? DisplayStyle.Flex : DisplayStyle.None;
+            if (share) copyCode.text = $"{p.JoinCode}     /     {(copied ? "Copied" : "Copy code")}";
+            bool locked = p.Ready || p.Running;
+            supplies.SetEnabled(!locked);
+            fighter.SetEnabled(!locked);
+            mage.SetEnabled(!locked);
+            campPack.SetEnabled(!locked);
+            timePlan.SetEnabled(!p.Guest && !p.Running);
+            if (p.Connecting)
+            {
+                roomStatus.text = p.Notice;
+                action.SetEnabled(false);
+                return;
+            }
+            string tip = lan ? "Share the host IPv4 address on your local network." :
+                "Host to get a code, or enter a friend's code and join. Deploy plays solo.";
+            roomStatus.text = p.Online ? $"{p.Notice}\n{p.Count} / 4    {p.Roster}" :
+                (string.IsNullOrEmpty(p.Notice) ? tip : p.Notice);
+            if (!p.Online) return;
+            if (field.Paused) heading.text = "Team menu";
+            if (field.Paused)
+            {
+                description.text = "The team expedition continues while this menu is open.";
+                return;
+            }
+            action.text = p.Running ? "Waiting for the team" : p.Guest ?
+                (p.Ready ? "Cancel ready" : "Ready   [Enter]") : "Deploy team   [Enter]";
+            action.SetEnabled(p.Guest ? !p.Running && p.Slot > 0 && (p.Ready || field.LoadoutFits) : p.CanStart);
+            if (!p.Running) roomStatus.text += p.Guest ? "\nChoose your pack and press Ready. The host selects the time." :
+                "\nDeploy when everyone is ready. Joining closes during exploration.";
+        }
+
         void Act()
         {
             if (trial.Paused) trial.SetPaused(false);
@@ -367,12 +478,14 @@ namespace Polaris
             string direction = "";
             foreach (var truck in field.transports)
             {
+                if (truck.Moving) continue;
                 float distance = Vector3.Distance(player.position, truck.transform.position);
                 if (distance >= nearest) continue;
                 nearest = distance;
                 direction = truck.direction;
             }
-            return $"Facing {facing}    •    Nearest truck   {direction}   {nearest:0} m";
+            return direction.Length == 0 ? $"Facing {facing}    •    All transports departed" :
+                $"Facing {facing}    •    Nearest truck   {direction}   {nearest:0} m";
         }
 
         public void Render(FieldTrial field)

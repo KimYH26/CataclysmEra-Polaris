@@ -210,8 +210,8 @@ namespace Polaris.Tests
         public void ExpandedBasinConnectsAllStopsSurveysAndSamples()
         {
             var bounds = GameObject.Find("Survey terrain").GetComponent<Collider>().bounds;
-            Assert.AreEqual(88f, bounds.size.x, 0.01f);
-            Assert.AreEqual(104f, bounds.size.z, 0.01f);
+            Assert.AreEqual(176f, bounds.size.x, 0.01f);
+            Assert.AreEqual(208f, bounds.size.z, 0.01f);
             Assert.GreaterOrEqual(field.surveySites.Length, 2);
             Assert.GreaterOrEqual(field.hazards.Length, 2);
             Assert.IsTrue(NavMesh.SamplePosition(field.insertion.position, out var start, 2f, NavMesh.AllAreas));
@@ -227,6 +227,7 @@ namespace Polaris.Tests
             foreach (var site in field.rules.additionalSamples) Check(site.position);
             Check(field.sampleCanister.transform.position);
             Check(field.rules.creatureSpawn);
+            Check(field.rules.listenerHabitat);
             foreach (var habitat in field.rules.outerHabitats) Check(habitat);
         }
 

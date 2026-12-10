@@ -86,5 +86,14 @@ namespace Polaris
             Phase = ExpeditionPhase.Extracted;
             return true;
         }
+
+        internal void MirrorHealth(float health, float bleeding, bool lost)
+        {
+            Health = health;
+            BleedingSeconds = bleeding;
+            if (!lost || Phase != ExpeditionPhase.InField) return;
+            Phase = ExpeditionPhase.Lost;
+            Inventory.Clear();
+        }
     }
 }

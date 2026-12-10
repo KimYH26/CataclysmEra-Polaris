@@ -22,6 +22,23 @@ namespace Polaris
         public int Occupancy { get; private set; }
         public int Capacity => Mathf.Min(passengers.Length, seats.Length);
         public bool Moving { get; private set; }
+        internal float Elapsed => elapsed;
+        internal int SeatOf(FieldExplorer passenger) => System.Array.IndexOf(passengers, passenger);
+
+        internal void Release(FieldExplorer passenger)
+        {
+            int index = SeatOf(passenger);
+            if (index < 0) return;
+            passengers[index] = null;
+            Occupancy--;
+        }
+
+        internal void Mirror(int count, bool moving, float seconds)
+        {
+            Occupancy = count;
+            Moving = moving;
+            if (moving && seconds > elapsed) Advance(seconds - elapsed);
+        }
         public bool Arrived => Moving && elapsed >= travelSeconds + 0.15f;
         public float Fade => Moving ? Mathf.InverseLerp(travelSeconds - FadeSeconds, travelSeconds, elapsed) : 0f;
 
@@ -82,6 +99,7 @@ namespace Polaris
             elapsed = distance = 0f;
             foreach (var passenger in passengers)
                 if (passenger) Leave(passenger);
+            Occupancy = 0;
         }
     }
 }

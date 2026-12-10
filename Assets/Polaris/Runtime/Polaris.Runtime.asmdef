@@ -1,5 +1,8 @@
 {
   "name": "Polaris.Runtime",
   "rootNamespace": "Polaris",
-  "references": ["Unity.InputSystem"]
+  "references": [
+    "Unity.InputSystem", "Unity.Networking.Transport", "Unity.Collections",
+    "Unity.Services.Core", "Unity.Services.Authentication", "Unity.Services.Multiplayer"
+  ]
 }

@@ -31,6 +31,7 @@ namespace Polaris
         public bool ShowingHit => hitFeedback > 0f;
         public float FrozenSeconds { get; private set; }
         SpellRing frost;
+        FieldTrial quarry;
 
         void Awake()
         {
@@ -53,6 +54,7 @@ namespace Polaris
             agent.isStopped = true;
             foreach (var hitbox in hitboxes) hitbox.enabled = true;
             Health = maxHealth;
+            quarry = null;
             ForgetNoise();
             ClearFrost();
             State = CreatureState.Idle;
@@ -95,8 +97,7 @@ namespace Polaris
 
         public void TakeHit(int damage)
         {
-            if (damage <= 0 || State == CreatureState.Down || !trial || trial.Paused ||
-                trial.Run.Phase != ExpeditionPhase.InField) return;
+            if (damage <= 0 || State == CreatureState.Down || !trial || !trial.Simulating) return;
             Health = Mathf.Max(0, Health - damage);
             hitFeedback = 1.15f;
             if (Health > 0) return;
@@ -110,7 +111,7 @@ namespace Polaris
 
         void Update()
         {
-            if (!trial || !trial.isActiveAndEnabled || trial.Paused || trial.Aboard || trial.Run.Phase != ExpeditionPhase.InField) return;
+            if (!trial || !trial.isActiveAndEnabled || !trial.Simulating) return;
             float dt = Time.deltaTime;
             hitFeedback = Mathf.Max(0, hitFeedback - dt);
             strikeLeft = Mathf.Max(0, strikeLeft - dt);
@@ -133,17 +134,30 @@ namespace Polaris
         {
             cooldown = Mathf.Max(0f, cooldown - dt);
             nextPath -= dt;
-            var player = trial.explorer.transform.position;
-            var offset = player - transform.position;
             float range = State == CreatureState.Chase || State == CreatureState.Windup ? sightRange * 1.3f : sightRange;
-            bool inTerritory = (player - home).sqrMagnitude <= trial.rules.territoryRadius * trial.rules.territoryRadius;
-            bool visible = inTerritory && offset.sqrMagnitude <= range * range && CanSeePlayer();
+            float territory = trial.rules.territoryRadius * trial.rules.territoryRadius;
+            float closest = range * range;
+            FieldTrial seen = null;
+            foreach (var candidate in trial.Team)
+            {
+                if (!candidate || !candidate.OnFoot || (State == CreatureState.Windup && quarry != candidate)) continue;
+                Vector3 p = candidate.explorer.transform.position;
+                float distance = (p - transform.position).sqrMagnitude;
+                if (distance > closest || (p - home).sqrMagnitude > territory || !CanSeePlayer(candidate)) continue;
+                closest = distance;
+                seen = candidate;
+            }
+            bool visible = seen != null;
+            Vector3 offset = Vector3.zero;
             if (visible)
             {
-                lastSeen = player;
+                quarry = seen;
+                lastSeen = seen.explorer.transform.position;
+                offset = lastSeen - transform.position;
                 memory = memorySeconds;
             }
-            else memory = inTerritory ? memory - dt : 0f;
+            else memory = quarry && quarry.OnFoot && (quarry.explorer.transform.position-home).sqrMagnitude <= territory
+                ? memory - dt : 0f;
 
             bool inReach = visible && offset.sqrMagnitude <= attackReach * attackReach;
             if (State == CreatureState.Windup)
@@ -153,11 +167,11 @@ namespace Polaris
                 if (inReach)
                 {
                     strikeLeft = StrikeDuration;
-                    trial.ApplyExplorerDamage(attackDamage, "Creature strike! Move out of reach.", causesBleeding: true);
+                    seen.ApplyExplorerDamage(attackDamage, "Creature strike! Move out of reach.", causesBleeding: true);
                 }
                 cooldown = attackInterval;
                 State = CreatureState.Chase;
-                if (trial.Run.Phase != ExpeditionPhase.InField) return;
+                if (!trial.Simulating) return;
             }
 
             if (inReach)
@@ -194,10 +208,10 @@ namespace Polaris
             State = CreatureState.Idle;
         }
 
-        bool CanSeePlayer()
+        bool CanSeePlayer(FieldTrial candidate)
         {
             // Cast from inside the player controller to the creature's center.
-            var from = trial.explorer.View.transform.position;
+            var from = candidate.explorer.View.transform.position;
             if (!Physics.Linecast(from, transform.position + Vector3.up * 0.7f, out var hit,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return true;
             return hit.transform == transform || hit.transform.IsChildOf(transform);

@@ -1,6 +1,7 @@
 using System.Collections;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.AI;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.SceneManagement;
@@ -171,7 +172,7 @@ namespace Polaris.Tests
         {
             var target = new Vector2(x,z);
             var player = trial.explorer;
-            for (int step = 0; step < 450; ++step)
+            for (int step = 0; step < 1800; ++step)
             {
                 var p = player.transform.position;
                 var delta = target - new Vector2(p.x,p.z);
@@ -190,8 +191,19 @@ namespace Polaris.Tests
             Assert.AreEqual(ExpeditionPhase.InField, trial.Run.Phase);
             WalkTo(0, 29);
             WalkTo(0, 39);
+            // Continue through the new outer forest to the relocated northern stop.
+            var north = trial.transports[0];
+            foreach (var truck in trial.transports)
+                if (truck.entry.position.z > north.entry.position.z) north = truck;
+            Assert.IsTrue(NavMesh.SamplePosition(trial.explorer.transform.position, out var start, 2f, NavMesh.AllAreas));
+            Assert.IsTrue(NavMesh.SamplePosition(north.entry.position, out var end, 2f, NavMesh.AllAreas));
+            var path = new NavMeshPath();
+            Assert.IsTrue(NavMesh.CalculatePath(start.position, end.position, NavMesh.AllAreas, path));
+            Assert.AreEqual(NavMeshPathStatus.PathComplete, path.status);
+            foreach (var corner in path.corners) WalkTo(corner.x, corner.z);
             trial.Interact();
             Assert.IsTrue(trial.Aboard);
+            Assert.AreSame(north, trial.Ride);
             trial.ConfirmDeparture();
             trial.AdvanceDeparture(6f);
         }

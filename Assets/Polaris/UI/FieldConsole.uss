@@ -2,6 +2,17 @@
 #panel, .instrument { background-color: rgba(14, 32, 39, 0.96); border-left-width: 4px; border-left-color: rgb(148, 225, 190); }
 #panel { width: 940px; max-width: 92%; max-height: 92%; padding: 26px; }
 #camp-columns { flex-direction: row; }
+#room { margin-top: 12px; padding: 10px; background-color: rgb(24, 47, 55); }
+#join-row, #room-mode { flex-direction: row; align-items: center; margin-top: 4px; }
+#room-mode .eyebrow { flex-grow: 1; }
+#room-mode Button.selected { background-color: rgb(148, 225, 190); color: rgb(14, 32, 39); }
+#room #copy-code { margin-top: 4px; font-size: 18px; color: rgb(167, 247, 211); }
+#host-address { flex-grow: 1; flex-basis: 0; min-width: 0; }
+#host-address .unity-base-text-field__input { min-height: 30px; padding-left: 6px; background-color: rgb(12, 28, 35); color: white; }
+#room Button { padding: 6px 12px; background-color: rgb(38, 77, 79); color: white; font-size: 15px; }
+#room Button:hover { background-color: rgb(54, 106, 101); }
+#room-status { white-space: normal; margin-top: 4px; font-size: 14px; color: rgb(197, 222, 215); }
+#leave-room { align-self: flex-start; margin-top: 6px; }
 #brief { flex-grow: 1; flex-basis: 0; min-width: 0; }
 #departure { width: 435px; margin-left: 26px; padding-left: 26px; border-left-width: 1px; border-left-color: rgb(61, 89, 93); }
 #panel.compact #camp-columns, #panel.paused #camp-columns { flex-direction: column; }

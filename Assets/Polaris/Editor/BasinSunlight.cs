@@ -14,7 +14,7 @@ namespace Polaris.Editor
     {
         const string Path = "Assets/Polaris/Basin/Forest sunlight.png";
         const int Size = 1024;
-        const float Span = 156f;
+        const float Span = 312f;
         readonly float[] leaves = new float[Size * Size];
         readonly float[] shade = new float[Size * Size];
         readonly float[] canopyDepth = new float[Size * Size];

@@ -79,6 +79,8 @@ namespace Polaris
             RenderSettings.fogColor = night ? new Color(0.095f,0.145f,0.235f) : fog;
             RenderSettings.fogStartDistance = night ? 6f : fogStart;
             RenderSettings.fogEndDistance = night ? 64f : fogEnd;
+            // Skip drawing the expanded forest beyond the fully opaque fog.
+            view.farClipPlane = RenderSettings.fogEndDistance + 12f;
             view.backgroundColor = night ? new Color(0.065f,0.105f,0.19f) : background;
             shafts.enabled = !night && showShafts;
             dust.enabled = !night && showDust;
