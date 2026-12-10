@@ -1,14 +1,11 @@
 using System;
 using System.Globalization;
 using System.IO;
-using System.Text;
-using UnityEngine;
 
 namespace Polaris
 {
     public sealed class CampResearch
     {
-        readonly string directory;
         readonly string path;
 
         readonly struct Progress
@@ -30,15 +27,10 @@ namespace Polaris
         public int PackLevel => saved?.PackLevel ?? 0;
         public bool SaveFailed { get; private set; }
 
-        public static CampResearch OpenLocal()
-        {
-            var directory = Environment.GetEnvironmentVariable("POLARIS_SAVE_DIRECTORY");
-            return new CampResearch(string.IsNullOrEmpty(directory) ? Application.persistentDataPath : directory);
-        }
+        public static CampResearch OpenLocal() => new CampResearch(CampFiles.LocalDirectory);
 
         public CampResearch(string directory)
         {
-            this.directory = directory;
             path = Path.Combine(directory, "camp-research.txt");
             Refresh();
         }
@@ -46,7 +38,7 @@ namespace Polaris
         public void Refresh()
         {
             try { saved = ReadProgress(); SaveFailed = false; }
-            catch (Exception error) when (IsStorageError(error)) { SaveFailed = true; }
+            catch (Exception error) when (CampFiles.IsStorageError(error)) { SaveFailed = true; }
         }
 
         Progress ReadProgress()
@@ -88,9 +80,8 @@ namespace Polaris
         {
             try
             {
-                Directory.CreateDirectory(directory);
                 // Check the offered tier and funds against the latest save, under the same lock as the write.
-                using (new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.Write, FileShare.None))
+                using (CampFiles.Lock(path))
                 {
                     saved = ReadProgress();
                     var next = change(saved.Value);
@@ -100,30 +91,18 @@ namespace Polaris
                         return false;
                     }
                     var progress = next.Value;
-                    var bytes = Encoding.ASCII.GetBytes(FormattableString.Invariant(
+                    CampFiles.WriteLocked(path, FormattableString.Invariant(
                         $"v2|{progress.Earned}|{progress.Balance}|{progress.PackLevel}"));
-                    string pending = path + ".tmp";
-                    using (var file = new FileStream(pending, FileMode.Create, FileAccess.Write, FileShare.None))
-                    {
-                        file.Write(bytes, 0, bytes.Length);
-                        file.Flush(true);
-                    }
-                    if (File.Exists(path)) File.Replace(pending, path, null);
-                    else File.Move(pending, path);
                     saved = progress;
                 }
                 SaveFailed = false;
                 return true;
             }
-            catch (Exception error) when (IsStorageError(error))
+            catch (Exception error) when (CampFiles.IsStorageError(error))
             {
                 SaveFailed = true;
                 return false;
             }
         }
-
-        static bool IsStorageError(Exception error) =>
-            error is IOException || error is UnauthorizedAccessException ||
-            error is InvalidDataException || error is OverflowException;
     }
 }

@@ -37,13 +37,17 @@ namespace Polaris
         public int Reserve { get; private set; }
         public float CarbineMassKg => carbineMassKg;
         public float RoundMassKg => roundMassKg;
+        public int DefaultReserve => issuedReserve;
+        public float FixedIssueMassKg => carbineMassKg + capacity * roundMassKg;
         public float AmmoMassKg => ((long)Loaded + Reserve) * roundMassKg;
         public float MassKg => CarbineMassKg + AmmoMassKg;
         public float ReloadRemaining { get; private set; }
         public bool Reloading => ReloadRemaining > 0f;
+        public float ReloadProgress => Reloading ? Mathf.Clamp01(1f - ReloadRemaining / reloadSeconds) : 0f;
         public bool Equipped { get; private set; }
         public bool Aiming { get; private set; }
         public bool ShowingImpact => impactLeft > 0f;
+        internal event System.Action ShotSound;
 
         public void Initialize(Camera camera, Transform worldRoot)
         {
@@ -54,10 +58,10 @@ namespace Polaris
             SetEquipped(false);
         }
 
-        public void Issue()
+        public void Issue(int reserve)
         {
             Loaded = capacity;
-            Reserve = issuedReserve;
+            Reserve = Mathf.Max(0, reserve);
             ReloadRemaining = 0;
             cooldown = 0;
         }
@@ -112,6 +116,7 @@ namespace Polaris
                 cooldown = shotInterval;
                 flashLeft = 0.065f;
                 audioSource.PlayOneShot(fireSound);
+                ShotSound?.Invoke();
                 var ray = view.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
                 impactLeft = 0f;
                 if (Physics.Raycast(ray, out var hit, reach, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))

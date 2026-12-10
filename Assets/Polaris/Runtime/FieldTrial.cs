@@ -5,26 +5,80 @@ using UnityEngine.InputSystem;
 
 namespace Polaris
 {
+    public readonly struct CampLoadout
+    {
+        public readonly int HealthTonics, ManaTonics, Reserve;
+
+        public CampLoadout(int healthTonics, int manaTonics, int reserve)
+        {
+            HealthTonics = healthTonics;
+            ManaTonics = manaTonics;
+            Reserve = reserve;
+        }
+    }
+
     public sealed class FieldTrial : MonoBehaviour
     {
         public FieldRules rules;
         public FieldExplorer explorer;
         public Transform insertion;
         public GameObject sampleCanister;
-        public Transform returnBeacon;
-        public BoxCollider hazard;
+        public FieldTransport[] transports;
+        public Transform[] surveySites;
+        public BoxCollider[] hazards;
+        public Texture2D fieldMap;
         public FieldDisplay display;
 
         public Expedition Run { get; private set; }
         public CampResearch Camp { get; private set; }
+        CampRoleSave savedRole;
+        CampTimeSave savedTime;
+        ExpeditionLighting lighting;
+        public ExpeditionTime SelectedTime => savedTime?.Value ?? ExpeditionTime.Day;
+        public bool FlashlightOn => lighting != null && lighting.FlashlightOn;
+        internal CampSaveState TimeState => savedTime.State;
+        public ExplorerRole SelectedRole => savedRole?.Value ?? ExplorerRole.Fighter;
+        CampLoadoutSave fighterLoadout, mageLoadout;
+        CampLoadoutSave CurrentLoadout => SelectedRole == ExplorerRole.Mage ? mageLoadout : fighterLoadout;
+        internal CampSaveState RoleState => savedRole.State;
+        internal CampSaveState LoadoutState => CurrentLoadout.State;
+        public CampLoadout PlannedLoadout => CurrentLoadout.Value
+            ?? new CampLoadout(Mathf.Max(0, rules.startingHealthTonics),
+                SelectedRole == ExplorerRole.Mage ? Mathf.Max(0, rules.startingManaTonics) : 0,
+                Mathf.Max(0, Weapon.DefaultReserve));
+        public float DepartureLimitKg => PreviewLimitKg(SelectedRole, NextPackCapacity);
+        public float DepartureMassKg
+        {
+            get
+            {
+                var plan = PlannedLoadout;
+                return Weapon.FixedIssueMassKg + plan.Reserve * Weapon.RoundMassKg
+                    + plan.HealthTonics * rules.tonicMassKg + plan.ManaTonics * rules.tonicMassKg;
+            }
+        }
+        public bool LoadoutFits => DepartureMassKg <= DepartureLimitKg + FieldInventory.WeightToleranceKg;
         public int NextPackCapacity => (int)System.Math.Min(int.MaxValue, (long)Mathf.Max(1, rules.packSlots) + Camp.PackLevel);
         public FieldCarbine Weapon { get; private set; }
-        public FieldCreature Creature { get; private set; }
+        public MageSpells Spells { get; private set; }
+        readonly List<FieldCreature> creatures = new List<FieldCreature>();
+        readonly HashSet<Transform> surveyed = new HashSet<Transform>();
+        public FieldCreature Creature => creatures.Count == 0 ? null : creatures[0];
+        public FieldCreature Listener { get; private set; }
+        AudioSource footsteps;
+        public FieldCreature ShowingHit => creatures.Find(creature => creature.ShowingHit);
+        public FieldTransport Ride { get; private set; }
+        public bool Aboard => Ride != null;
+        public bool Surveyed(Transform site) => surveyed.Contains(site);
+        public int SurveyCount => surveyed.Count;
+        public IReadOnlyList<SamplePickup> Pickups => pickups;
         NavMeshDataInstance navigation;
         public bool Paused { get; private set; }
         public bool InventoryOpen { get; private set; }
+        public bool MapOpen => InventoryOpen && showMap;
+        bool showMap;
         readonly List<SamplePickup> pickups = new List<SamplePickup>();
         readonly List<AmmoPickup> ammoCases = new List<AmmoPickup>();
+        readonly List<TonicPickup> droppedTonics = new List<TonicPickup>();
         SamplePickup pickupToRetry;
         float nextDamage;
         float warningUntil;
@@ -33,15 +87,27 @@ namespace Polaris
 
         void Awake()
         {
-            Camp = CampResearch.OpenLocal();
+            string directory = CampFiles.LocalDirectory;
+            Camp = new CampResearch(directory);
+            savedRole = new CampRoleSave(directory);
+            savedTime = new CampTimeSave(directory);
+            lighting = new ExpeditionLighting(sampleCanister.transform.parent, explorer.View);
+            lighting.Apply(SelectedTime);
+            fighterLoadout = new CampLoadoutSave(directory, ExplorerRole.Fighter);
+            mageLoadout = new CampLoadoutSave(directory, ExplorerRole.Mage);
+            Spells = new MageSpells(this, creatures);
             Run = new Expedition(rules.startingHealth, rules.packSlots, rules.integrityLossPerDamage, Camp.TryCredit,
                 rules.kgPerPackSlot);
             explorer.Pack = Run.Inventory;
             navigation = NavMesh.AddNavMeshData(rules.fieldNavigation);
             Weapon = Instantiate(rules.issuedCarbine, explorer.View.transform, false);
             Weapon.Initialize(explorer.View, transform);
-            Run.Inventory.IncludeEquipment(rules.baseCarryLimitKg,
-                () => Run.Phase == ExpeditionPhase.InField ? Weapon.MassKg : 0f);
+            footsteps = explorer.gameObject.AddComponent<AudioSource>();
+            footsteps.playOnAwake = false;
+            explorer.SprintStep += OnSprintStep;
+            Weapon.ShotSound += OnShotSound;
+            Run.Inventory.BaseLimitKg = rules.BaseLimitKg(SelectedRole);
+            Run.Inventory.EquipmentMass = () => Run.Phase == ExpeditionPhase.InField ? Weapon.MassKg : 0f;
             pickups.Add(new SamplePickup(sampleCanister, "station", "Station specimen", rules.stationSampleMassKg, rules.sampleBaseValue));
             foreach (var site in rules.additionalSamples)
             {
@@ -54,27 +120,74 @@ namespace Polaris
 
         void Update()
         {
+            if (!Paused && Run.Phase == ExpeditionPhase.InField)
+            {
+                Spells.Advance(Time.deltaTime);
+                Run.AdvanceBleeding(Time.deltaTime);
+                Run.Inventory.ManaTonics.Advance(Time.deltaTime);
+                Run.Inventory.HealthTonics.Advance(Time.deltaTime);
+            }
+            if (Aboard && Run.Phase == ExpeditionPhase.InField)
+            {
+                if (!Paused) explorer.Rest(Time.deltaTime);
+                AdvanceDeparture(Time.deltaTime);
+                if (Run.Phase == ExpeditionPhase.Extracted) return;
+            }
             var keys = Keyboard.current;
             if (keys == null) return;
             if (Run.Phase != ExpeditionPhase.InField)
             {
+                if (display.EditingLoadout) return;
+                if (keys.digit1Key.wasPressedThisFrame) SelectRole(ExplorerRole.Fighter);
+                if (keys.digit2Key.wasPressedThisFrame) SelectRole(ExplorerRole.Mage);
+                if (keys.digit3Key.wasPressedThisFrame) SelectTime(ExpeditionTime.Day);
+                if (keys.digit4Key.wasPressedThisFrame) SelectTime(ExpeditionTime.Night);
                 if (keys.uKey.wasPressedThisFrame) display.UpgradePack();
                 else if (keys.enterKey.wasPressedThisFrame || keys.numpadEnterKey.wasPressedThisFrame) Deploy();
                 return;
             }
             if (keys.escapeKey.wasPressedThisFrame)
             {
-                if (InventoryOpen) SetInventoryOpen(false);
+                if (Spells.Open) Spells.Cancel();
+                else if (InventoryOpen) SetInventoryOpen(false);
                 else SetPaused(!Paused);
                 return;
             }
             if (Paused) return;
-            bool toggle = keys.tabKey.wasPressedThisFrame;
+            if (Aboard)
+            {
+                if (keys.enterKey.wasPressedThisFrame || keys.numpadEnterKey.wasPressedThisFrame) ConfirmDeparture();
+                else if (keys.eKey.wasPressedThisFrame) Interact();
+                return;
+            }
+            bool mapKey = keys.tabKey.wasPressedThisFrame;
+            bool toggle = mapKey || keys.iKey.wasPressedThisFrame;
             var mouse = Mouse.current;
-            if (toggle) SetInventoryOpen(!InventoryOpen);
+            if (Spells.Open || (SelectedRole == ExplorerRole.Mage && !InventoryOpen && keys.qKey.wasPressedThisFrame))
+            {
+                if (!Spells.Open) Spells.Begin();
+                else if (keys.qKey.wasPressedThisFrame) Spells.Cancel();
+                else if (keys.backspaceKey.wasPressedThisFrame || (mouse != null && mouse.rightButton.wasPressedThisFrame)) Spells.Back();
+                else if (keys.digit1Key.wasPressedThisFrame) Spells.Choose(0);
+                else if (keys.digit2Key.wasPressedThisFrame) Spells.Choose(1);
+                else if (keys.digit3Key.wasPressedThisFrame) Spells.Choose(2);
+                else if (keys.enterKey.wasPressedThisFrame || keys.numpadEnterKey.wasPressedThisFrame) Spells.Choose(Spells.Highlight);
+                explorer.Move(Vector2.zero, Vector2.zero, false, Time.deltaTime);
+                ResolveHazard(Time.time);
+                return;
+            }
+            if (toggle) SetInventoryOpen(!InventoryOpen || MapOpen != mapKey, mapKey);
+            if (keys.tKey.wasPressedThisFrame) ToggleFlashlight();
             if (InventoryOpen || toggle) explorer.Move(Vector2.zero, Vector2.zero, false, Time.deltaTime);
             else explorer.ReadMovement(keys, mouse);
             ResolveHazard(Time.time);
+            if (!toggle && keys.digit2Key.wasPressedThisFrame) UseManaTonic();
+            if (!toggle && keys.digit3Key.wasPressedThisFrame) UseHealthTonic();
+            if (Time.frameCount != controlsOpenedFrame)
+            {
+                if (keys.digit1Key.wasPressedThisFrame) Spells.QuickCast();
+                else if (keys.fKey.wasPressedThisFrame) Spells.Cast();
+            }
             if (!toggle && keys.eKey.wasPressedThisFrame) Interact();
             if (Weapon.Equipped && Time.frameCount != controlsOpenedFrame)
             {
@@ -89,29 +202,135 @@ namespace Polaris
             if (!focus && Run != null && Run.Phase == ExpeditionPhase.InField) SetPaused(true);
         }
 
+        public void SelectRole(ExplorerRole role)
+        {
+            if (Run.Phase == ExpeditionPhase.InField ||
+                (role != ExplorerRole.Fighter && role != ExplorerRole.Mage)) return;
+            if (role != SelectedRole || savedRole.State != CampSaveState.Saved)
+                savedRole.Store(role);
+        }
+
+        public void SelectTime(ExpeditionTime time)
+        {
+            if (Run.Phase == ExpeditionPhase.InField ||
+                (time != ExpeditionTime.Day && time != ExpeditionTime.Night)) return;
+            if (time != SelectedTime || savedTime.State != CampSaveState.Saved)
+                savedTime.Store(time);
+            lighting.Apply(SelectedTime);
+        }
+
+        public void ToggleFlashlight()
+        {
+            if (SelectedTime != ExpeditionTime.Night || Run.Phase != ExpeditionPhase.InField ||
+                Paused || Aboard || InventoryOpen || Spells.Open) return;
+            lighting.SetFlashlight(!FlashlightOn);
+        }
+
+        public bool SetLoadout(int healthTonics, int manaTonics, int reserve)
+        {
+            if (Run.Phase == ExpeditionPhase.InField || healthTonics < 0 || manaTonics < 0 || reserve < 0 ||
+                (SelectedRole != ExplorerRole.Mage && manaTonics != 0)) return false;
+            CurrentLoadout.Store(new CampLoadout(healthTonics, manaTonics, reserve));
+            return true;
+        }
+
+        public void ResetLoadout()
+        {
+            if (Run.Phase == ExpeditionPhase.InField) return;
+            CurrentLoadout.Store(null);
+        }
+
+        internal void RetryCampSettings()
+        {
+            if (Run.Phase == ExpeditionPhase.InField) return;
+            CurrentLoadout.Retry();
+            savedRole.Retry();
+            savedTime.Retry();
+            lighting.Apply(SelectedTime);
+        }
+
+        public float PreviewLimitKg(ExplorerRole role, int slots) =>
+            Run.Inventory.LimitForSlots(slots, rules.BaseLimitKg(role));
+
         public void Deploy()
         {
             if (Run.Phase == ExpeditionPhase.InField) return;
             Camp.Refresh();
+            if (!LoadoutFits) return;
+            var plan = PlannedLoadout;
+            Run.Inventory.BaseLimitKg = rules.BaseLimitKg(SelectedRole);
             Run.Deploy(NextPackCapacity);
+            lighting.SetFlashlight(false);
+            Run.Inventory.HealthTonics.Issue(plan.HealthTonics, rules.tonicMassKg, rules.tonicHealth, rules.tonicResetSeconds);
+            if (SelectedRole == ExplorerRole.Mage)
+                Run.Inventory.ManaTonics.Issue(plan.ManaTonics, rules.tonicMassKg, rules.tonicMana, rules.tonicResetSeconds);
+            Spells.Reset();
+            Ride = null;
+            foreach (var transport in transports) transport.ResetForDeployment();
+            surveyed.Clear();
+            explorer.ResetVitals(SelectedRole == ExplorerRole.Mage ? rules.mageMaxMana : 0, rules.manaPerRestSecond);
             explorer.PlaceAt(insertion);
-            if (!Creature)
-            {
-                Creature = Instantiate(rules.testCreature, rules.creatureSpawn, Quaternion.identity, transform);
-                var canister = Instantiate(sampleCanister, sampleCanister.transform.parent);
-                canister.name = "Creature tissue";
-                pickups.Add(new SamplePickup(canister, "creature-tissue", canister.name,
-                    rules.creatureSampleMassKg, rules.creatureSampleBaseValue, Creature));
-            }
-            Creature.ResetEncounter(this, rules.creatureSpawn);
-            Weapon.Issue();
+            ResetCreature(0, rules.testCreature, rules.creatureSpawn, "creature-tissue", "Creature tissue");
+            for (int i = 0; i < rules.outerHabitats.Length; ++i)
+                ResetCreature(i + 1, rules.testCreature, rules.outerHabitats[i], $"creature-tissue-{i + 1}", "Creature tissue");
+            Listener = ResetCreature(1 + rules.outerHabitats.Length, rules.listener, rules.listenerHabitat,
+                "listener-tissue", "Listener tissue");
+            Weapon.Issue(plan.Reserve);
             foreach (var box in ammoCases) box.Remove();
             ammoCases.Clear();
+            ClearDroppedTonics();
             foreach (var pickup in pickups) pickup.Reset();
             pickupToRetry = null;
             InventoryOpen = false;
             nextDamage = warningUntil = 0;
             SetPaused(false);
+        }
+
+        FieldCreature ResetCreature(int index, FieldCreature prefab, Vector3 spawn, string sampleId, string label)
+        {
+            if (index == creatures.Count)
+            {
+                var creature = Instantiate(prefab, spawn, Quaternion.identity, transform);
+                creatures.Add(creature);
+                var canister = Instantiate(sampleCanister, sampleCanister.transform.parent);
+                canister.name = label;
+                pickups.Add(new SamplePickup(canister, sampleId, label,
+                    rules.creatureSampleMassKg, rules.creatureSampleBaseValue, creature));
+            }
+            creatures[index].ResetEncounter(this, spawn);
+            return creatures[index];
+        }
+
+        void OnSprintStep()
+        {
+            if (Paused || Aboard || Run.Phase != ExpeditionPhase.InField) return;
+            footsteps.PlayOneShot(rules.sprintStep, 0.45f);
+            Listener.Hear(explorer.transform.position, loud: false);
+        }
+
+        void OnShotSound() => Listener.Hear(explorer.transform.position, loud: true);
+
+        bool CanManageTonics => Run.Phase == ExpeditionPhase.InField && !Paused && !Aboard && !Spells.Open;
+        public bool CanUseManaTonic => CanManageTonics && SelectedRole == ExplorerRole.Mage &&
+            Run.Inventory.ManaTonics.Count > 0 && explorer.Mana < explorer.MaxMana;
+        public bool CanUseHealthTonic => CanManageTonics && Run.Inventory.HealthTonics.Count > 0 && Run.Health < Run.MaxHealth;
+
+        public bool UseManaTonic()
+        {
+            if (!CanUseManaTonic) return false;
+            var stock = Run.Inventory.ManaTonics;
+            stock.Consume(explorer.RestoreMana(stock.NextRecovery));
+            return true;
+        }
+
+        public bool UseHealthTonic()
+        {
+            if (!CanUseHealthTonic) return false;
+            var stock = Run.Inventory.HealthTonics;
+            float before = Run.Health;
+            if (!Run.Heal(stock.NextRecovery)) return false;
+            stock.Consume(Run.Health - before);
+            return true;
         }
 
         public bool TryUpgradePack(int offeredLevel)
@@ -192,9 +411,28 @@ namespace Polaris
             return (null, ammo, rounds);
         }
 
+        public FieldTransport NearbyTransport()
+        {
+            foreach (var transport in transports)
+                if (transport.WithinReach(explorer.transform.position, rules.interactionRange)) return transport;
+            return null;
+        }
+
+        public Transform NearbySurvey()
+        {
+            foreach (var site in surveySites)
+                if (Near(site)) return site;
+            return null;
+        }
+
         public void Interact()
         {
-            if (Paused || InventoryOpen || Run.Phase != ExpeditionPhase.InField) return;
+            if (Paused || InventoryOpen || Spells.Open || Run.Phase != ExpeditionPhase.InField) return;
+            if (Aboard)
+            {
+                LeaveTransport();
+                return;
+            }
             var (pickup, ammo, rounds) = InteractionTarget();
             if (rounds > 0)
             {
@@ -206,7 +444,46 @@ namespace Polaris
                 pickup.Stow();
                 pickupToRetry = null;
             }
-            else if (Near(returnBeacon) && Run.Extract()) RefreshControls();
+            else
+            {
+                var transport = NearbyTransport();
+                if (transport && transport.Board(explorer))
+                {
+                    Ride = transport;
+                    RefreshControls();
+                }
+                else if (NearbySurvey() is Transform site) surveyed.Add(site);
+                else if (NearbyTonicTarget() is TonicStack stock)
+                    CollectTonics(stock, FittingTonics(stock));
+            }
+        }
+
+        public void LeaveTransport()
+        {
+            if (Paused || !Ride || !Ride.Leave(explorer)) return;
+            Ride = null;
+            RefreshControls();
+        }
+
+        public void ConfirmDeparture()
+        {
+            if (Paused || !Ride || Run.Phase != ExpeditionPhase.InField) return;
+            if (Ride.Arrived) FinishDeparture();
+            else if (Ride.Depart()) RefreshControls();
+        }
+
+        public void AdvanceDeparture(float seconds)
+        {
+            if (Paused || !Ride || !Ride.Moving || Ride.Arrived || Run.Phase != ExpeditionPhase.InField) return;
+            Ride.Advance(seconds);
+            if (Ride.Arrived) FinishDeparture();
+        }
+
+        void FinishDeparture()
+        {
+            if (!Run.Extract()) return;
+            ClearDroppedTonics();
+            RefreshControls();
         }
 
         bool FindDropGround(out RaycastHit hit)
@@ -214,6 +491,110 @@ namespace Polaris
             var feet = explorer.transform.position + Vector3.up * 0.25f;
             return Physics.Raycast(feet, Vector3.down, out hit, Mathf.Infinity,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        }
+
+        void ClearDroppedTonics()
+        {
+            foreach (var pile in droppedTonics) pile.Remove();
+            droppedTonics.Clear();
+        }
+
+        bool OwnsTonic(TonicStack stock) => stock == Run.Inventory.HealthTonics ||
+            (SelectedRole == ExplorerRole.Mage && stock == Run.Inventory.ManaTonics);
+
+        TonicPickup ClosestTonic(TonicStack stock, Vector3 origin, float range)
+        {
+            TonicPickup closest = null;
+            float best = range * range;
+            foreach (var pile in droppedTonics)
+            {
+                if (pile.Stock != stock) continue;
+                float distance = (pile.Ground - origin).sqrMagnitude;
+                if (distance > best) continue;
+                closest = pile;
+                best = distance;
+            }
+            return closest;
+        }
+
+        public int NearbyTonicCount(TonicStack stock)
+        {
+            int count = 0;
+            float range = rules.interactionRange;
+            Vector3 position = explorer.transform.position;
+            foreach (var pile in droppedTonics)
+                if (pile.Stock == stock && (pile.Ground - position).sqrMagnitude <= range * range)
+                    count += pile.Count;
+            return count;
+        }
+
+        internal int FittingTonics(TonicStack stock) =>
+            Run.Inventory.FittingCount(NearbyTonicCount(stock), stock.UnitMassKg);
+
+        // Samples, vehicles and surveys keep their existing E action when bottles are set down nearby.
+        internal TonicStack NearbyTonicTarget()
+        {
+            Vector3 position = explorer.transform.position;
+            var health = ClosestTonic(Run.Inventory.HealthTonics, position, rules.interactionRange);
+            var mana = ClosestTonic(Run.Inventory.ManaTonics, position, rules.interactionRange);
+            if (health == null) return mana?.Stock;
+            if (mana == null) return health.Stock;
+            return (health.Ground - position).sqrMagnitude <= (mana.Ground - position).sqrMagnitude
+                ? health.Stock : mana.Stock;
+        }
+
+        Vector3 BottlePosition(bool health, Vector3 feet)
+        {
+            // Separate the two colours without placing a bottle through a wall or over a ledge.
+            var player = explorer.transform;
+            Vector3 start = feet + Vector3.up * 0.5f;
+            Vector3 end = start + player.forward * 0.55f + player.right * (health ? -0.2f : 0.2f);
+            if (!Physics.Linecast(start, end, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) &&
+                Physics.Raycast(end, Vector3.down, out var hit, 1f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) &&
+                hit.normal.y > 0.5f && (hit.point - player.position).sqrMagnitude <= rules.interactionRange * rules.interactionRange)
+                return hit.point;
+            return feet;
+        }
+
+        public bool DropTonics(TonicStack stock, int count)
+        {
+            if (!InventoryOpen || !CanManageTonics || !OwnsTonic(stock) || count <= 0 || count > stock.Count ||
+                !FindDropGround(out var hit)) return false;
+            bool health = stock == Run.Inventory.HealthTonics;
+            Vector3 position = BottlePosition(health, hit.point);
+            var pile = ClosestTonic(stock, position, 0.45f);
+            if (pile == null)
+            {
+                pile = new TonicPickup(stock, health, position, transform, sampleCanister.GetComponent<Renderer>().sharedMaterial);
+                droppedTonics.Add(pile);
+            }
+            stock.MoveToGround(count);
+            pile.Count += count;
+            return true;
+        }
+
+        public bool PickUpTonics(TonicStack stock, int count) =>
+            InventoryOpen && CanManageTonics && CollectTonics(stock, count);
+
+        bool CollectTonics(TonicStack stock, int count)
+        {
+            if (!OwnsTonic(stock) || count <= 0 || count > FittingTonics(stock)) return false;
+            // Validate the entire request before taking from the nearest matching piles.
+            int remaining = count;
+            while (remaining > 0)
+            {
+                var pile = ClosestTonic(stock, explorer.transform.position, rules.interactionRange);
+                int take = Mathf.Min(remaining, pile.Count);
+                remaining -= take;
+                pile.Count -= take;
+                if (pile.Count == 0)
+                {
+                    droppedTonics.Remove(pile);
+                    pile.Remove();
+                }
+            }
+            stock.MoveToPack(count);
+            return true;
         }
 
         public bool DropReserve(int count)
@@ -259,9 +640,9 @@ namespace Polaris
             return true;
         }
 
-        public void SetInventoryOpen(bool open)
+        public void SetInventoryOpen(bool open, bool withMap = true)
         {
-            if (Paused || Run.Phase != ExpeditionPhase.InField) return;
+            if (Paused || Aboard || Spells.Open || Run.Phase != ExpeditionPhase.InField) return;
             if (open)
             {
                 var target = NearestPickup();
@@ -269,25 +650,39 @@ namespace Polaris
                     pickupToRetry = target;
             }
             InventoryOpen = open;
+            showMap = open && withMap;
             RefreshControls();
+        }
+
+        public bool Exposed
+        {
+            get
+            {
+                if (Aboard || Run.Phase != ExpeditionPhase.InField) return false;
+                var position = explorer.transform.position + Vector3.up * 0.5f;
+                foreach (var hazard in hazards)
+                    if (hazard.bounds.Contains(position)) return true;
+                return false;
+            }
         }
 
         public void ResolveHazard(float now)
         {
-            if (Paused || Run.Phase != ExpeditionPhase.InField || now < nextDamage) return;
-            if (!hazard.bounds.Contains(explorer.transform.position + Vector3.up * 0.5f)) return;
+            if (Paused || now < nextDamage || !Exposed) return;
             nextDamage = now + rules.hazardInterval;
             ApplyExplorerDamage(rules.hazardDamage, "Exposure! Leave the amber ground.");
         }
 
-        public void ApplyExplorerDamage(int damage, string message)
+        public void ApplyExplorerDamage(int damage, string message, bool causesBleeding = false)
         {
-            if (Paused || !Run.ApplyDamage(damage)) return;
+            if (Paused || Aboard || !Run.ApplyDamage(damage, causesBleeding)) return;
             damageMessage = message;
             warningUntil = Time.time + 0.8f;
             if (Run.Phase == ExpeditionPhase.Lost)
             {
                 InventoryOpen = false;
+                ClearDroppedTonics();
+                Spells.Reset();
                 RefreshControls();
             }
         }
@@ -299,13 +694,16 @@ namespace Polaris
             if (Run.Phase != ExpeditionPhase.InField) return;
             InventoryOpen = false;
             Paused = value;
-            RefreshControls();
+            if (Spells.Open) Spells.Cancel();
+            else RefreshControls();
         }
 
-        void RefreshControls()
+        internal void RefreshControls()
         {
-            bool active = Run.Phase == ExpeditionPhase.InField && !Paused && !InventoryOpen;
-            if (Creature && (Paused || Run.Phase != ExpeditionPhase.InField)) Creature.Suspend();
+            if (Aboard || Run.Phase != ExpeditionPhase.InField) lighting.SetFlashlight(false);
+            bool active = Run.Phase == ExpeditionPhase.InField && !Paused && !InventoryOpen && !Aboard && !Spells.Open;
+            if (Paused || Aboard || Run.Phase != ExpeditionPhase.InField)
+                foreach (var creature in creatures) creature.Suspend();
             Weapon.SetEquipped(active);
             if (active) controlsOpenedFrame = Time.frameCount;
             SetCursor(active);
@@ -319,12 +717,16 @@ namespace Polaris
 
         void OnDisable()
         {
-            if (Creature) Creature.Suspend();
+            lighting?.SetFlashlight(false);
+            foreach (var creature in creatures) if (creature) creature.Suspend();
             SetCursor(false);
         }
 
         void OnDestroy()
         {
+            if (explorer) explorer.SprintStep -= OnSprintStep;
+            if (Weapon) Weapon.ShotSound -= OnShotSound;
+            lighting?.Release();
             if (navigation.valid) navigation.Remove();
         }
     }

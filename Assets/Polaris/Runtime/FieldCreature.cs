@@ -3,10 +3,10 @@ using UnityEngine.AI;
 
 namespace Polaris
 {
-    public enum CreatureState { Idle, Chase, Windup, Return, Down }
+    public enum CreatureState { Idle, Chase, Windup, Return, Down, Frozen }
 
     [RequireComponent(typeof(NavMeshAgent))]
-    public sealed class FieldCreature : MonoBehaviour
+    public sealed partial class FieldCreature : MonoBehaviour
     {
         [SerializeField, Min(1)] int maxHealth = 60;
         [SerializeField, Min(1f)] float sightRange = 10f;
@@ -29,6 +29,8 @@ namespace Polaris
         public int Health { get; private set; }
         public int MaxHealth => maxHealth;
         public bool ShowingHit => hitFeedback > 0f;
+        public float FrozenSeconds { get; private set; }
+        SpellRing frost;
 
         void Awake()
         {
@@ -51,6 +53,8 @@ namespace Polaris
             agent.isStopped = true;
             foreach (var hitbox in hitboxes) hitbox.enabled = true;
             Health = maxHealth;
+            ForgetNoise();
+            ClearFrost();
             State = CreatureState.Idle;
             memory = windup = cooldown = nextPath = stride = hitFeedback = fall = strikeLeft = 0f;
             Pose(0f);
@@ -61,6 +65,34 @@ namespace Polaris
             if (agent && agent.isActiveAndEnabled && agent.isOnNavMesh) agent.isStopped = true;
         }
 
+        internal bool Heal(int amount)
+        {
+            if (State == CreatureState.Down || Health >= maxHealth || amount <= 0) return false;
+            Health = Mathf.Min(maxHealth, Health + amount);
+            hitFeedback = 1.15f;
+            return true;
+        }
+
+        internal bool Freeze(float seconds)
+        {
+            if (State == CreatureState.Down || seconds <= FrozenSeconds) return false;
+            Suspend();
+            agent.ResetPath();
+            memory = windup = strikeLeft = nextPath = 0f;
+            State = CreatureState.Frozen;
+            ForgetNoise();
+            FrozenSeconds = seconds;
+            frost ??= new SpellRing(trial, transform);
+            frost.Show(transform.position + Vector3.up * 0.45f, 0.72f, SpellEffect.Frost);
+            return true;
+        }
+
+        void ClearFrost()
+        {
+            FrozenSeconds = 0f;
+            frost?.Hide();
+        }
+
         public void TakeHit(int damage)
         {
             if (damage <= 0 || State == CreatureState.Down || !trial || trial.Paused ||
@@ -69,6 +101,8 @@ namespace Polaris
             hitFeedback = 1.15f;
             if (Health > 0) return;
             State = CreatureState.Down;
+            ForgetNoise();
+            ClearFrost();
             agent.ResetPath();
             agent.enabled = false;
             foreach (var hitbox in hitboxes) hitbox.enabled = false;
@@ -76,11 +110,22 @@ namespace Polaris
 
         void Update()
         {
-            if (!trial || !trial.isActiveAndEnabled || trial.Paused || trial.Run.Phase != ExpeditionPhase.InField) return;
+            if (!trial || !trial.isActiveAndEnabled || trial.Paused || trial.Aboard || trial.Run.Phase != ExpeditionPhase.InField) return;
             float dt = Time.deltaTime;
             hitFeedback = Mathf.Max(0, hitFeedback - dt);
             strikeLeft = Mathf.Max(0, strikeLeft - dt);
-            if (State != CreatureState.Down) TrackPlayer(dt);
+            if (State == CreatureState.Frozen)
+            {
+                FrozenSeconds -= dt;
+                if (FrozenSeconds > 0f) return;
+                ClearFrost();
+                State = CreatureState.Return;
+            }
+            if (State != CreatureState.Down)
+            {
+                if (blind) TrackNoise(dt);
+                else TrackPlayer(dt);
+            }
             Pose(dt);
         }
 
@@ -91,13 +136,14 @@ namespace Polaris
             var player = trial.explorer.transform.position;
             var offset = player - transform.position;
             float range = State == CreatureState.Chase || State == CreatureState.Windup ? sightRange * 1.3f : sightRange;
-            bool visible = offset.sqrMagnitude <= range * range && CanSeePlayer();
+            bool inTerritory = (player - home).sqrMagnitude <= trial.rules.territoryRadius * trial.rules.territoryRadius;
+            bool visible = inTerritory && offset.sqrMagnitude <= range * range && CanSeePlayer();
             if (visible)
             {
                 lastSeen = player;
                 memory = memorySeconds;
             }
-            else memory -= dt;
+            else memory = inTerritory ? memory - dt : 0f;
 
             bool inReach = visible && offset.sqrMagnitude <= attackReach * attackReach;
             if (State == CreatureState.Windup)
@@ -107,7 +153,7 @@ namespace Polaris
                 if (inReach)
                 {
                     strikeLeft = StrikeDuration;
-                    trial.ApplyExplorerDamage(attackDamage, "Creature strike! Move out of reach.");
+                    trial.ApplyExplorerDamage(attackDamage, "Creature strike! Move out of reach.", causesBleeding: true);
                 }
                 cooldown = attackInterval;
                 State = CreatureState.Chase;
@@ -132,6 +178,11 @@ namespace Polaris
                 return;
             }
 
+            ReturnHome();
+        }
+
+        void ReturnHome()
+        {
             if (State == CreatureState.Idle) return;
             if ((home - transform.position).sqrMagnitude > 0.45f * 0.45f)
             {

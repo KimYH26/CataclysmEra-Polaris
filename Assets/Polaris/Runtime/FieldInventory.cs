@@ -31,17 +31,20 @@ namespace Polaris
         public const float DefaultKgPerSlot = 1.5f;
         public const float UnburdenedFraction = 0.5f;
         public const float HeavyFraction = 0.9f;
-        const float WeightToleranceKg = 0.00001f;
+        internal const float WeightToleranceKg = 0.00001f;
         readonly float kgPerSlot;
-        float baseCarryLimitKg;
-        Func<float> equipmentMass;
+        readonly int startingSlots;
+        internal float BaseLimitKg { get; set; }
+        internal Func<float> EquipmentMass { private get; set; }
         readonly List<FieldSample> items = new List<FieldSample>();
         public ReadOnlyCollection<FieldSample> Items { get; }
+        public TonicStack ManaTonics { get; } = new TonicStack();
+        public TonicStack HealthTonics { get; } = new TonicStack();
         public int Capacity { get; private set; }
         public int Revision { get; private set; }
         public bool IsFull => items.Count >= Capacity;
         public float WeightLimitKg => LimitForSlots(Capacity);
-        public float MassKg => SampleMassKg + (equipmentMass?.Invoke() ?? 0f);
+        public float MassKg => SampleMassKg + ManaTonics.MassKg + HealthTonics.MassKg + (EquipmentMass?.Invoke() ?? 0f);
         public float LoadFraction => MassKg / WeightLimitKg;
 
         public FieldInventory(int capacity, float kgPerSlot = DefaultKgPerSlot)
@@ -49,17 +52,16 @@ namespace Polaris
             if (!(kgPerSlot > 0f) || float.IsInfinity(kgPerSlot))
                 throw new ArgumentOutOfRangeException(nameof(kgPerSlot));
             this.kgPerSlot = kgPerSlot;
-            Capacity = Math.Max(1, capacity);
+            startingSlots = Math.Max(1, capacity);
+            Capacity = startingSlots;
+            BaseLimitKg = startingSlots * kgPerSlot;
             Items = items.AsReadOnly();
         }
 
-        internal void IncludeEquipment(float baseLimitKg, Func<float> currentMass)
-        {
-            baseCarryLimitKg = baseLimitKg;
-            equipmentMass = currentMass;
-        }
+        public float LimitForSlots(int slots) => LimitForSlots(slots, BaseLimitKg);
 
-        public float LimitForSlots(int slots) => baseCarryLimitKg + Math.Max(1, slots) * kgPerSlot;
+        internal float LimitForSlots(int slots, float baseLimitKg) =>
+            baseLimitKg + (Math.Max(1, slots) - startingSlots) * kgPerSlot;
 
         public bool FitsWeight(FieldSample sample) =>
             sample != null && MassKg + sample.MassKg <= WeightLimitKg + WeightToleranceKg;
@@ -87,8 +89,15 @@ namespace Polaris
             return true;
         }
 
+        internal void ClearTonics()
+        {
+            ManaTonics.Clear();
+            HealthTonics.Clear();
+        }
+
         internal void Clear()
         {
+            ClearTonics();
             items.Clear();
             Revision++;
         }

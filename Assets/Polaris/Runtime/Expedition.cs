@@ -12,7 +12,9 @@ namespace Polaris
         readonly Func<int, bool> creditResearch;
 
         public ExpeditionPhase Phase { get; private set; }
-        public int Health { get; private set; }
+        public int MaxHealth => startingHealth;
+        public float Health { get; private set; }
+        public float BleedingSeconds { get; private set; }
         public FieldInventory Inventory { get; }
         public bool CarriesSample => Inventory.Items.Count > 0;
         public int ResearchValue { get; private set; }
@@ -30,6 +32,7 @@ namespace Polaris
         {
             if (Phase == ExpeditionPhase.InField) return false;
             Health = startingHealth;
+            BleedingSeconds = 0f;
             Inventory.PrepareForDeployment(packCapacity ?? Inventory.Capacity);
             ResearchValue = 0;
             Phase = ExpeditionPhase.InField;
@@ -42,13 +45,29 @@ namespace Polaris
         public bool Drop(FieldSample sample) =>
             Phase == ExpeditionPhase.InField && Inventory.Remove(sample);
 
-        public bool ApplyDamage(int amount)
+        public bool Heal(float amount)
+        {
+            if (Phase != ExpeditionPhase.InField || !(amount > 0) || Health >= startingHealth) return false;
+            Health += Math.Min(amount, startingHealth - Health);
+            BleedingSeconds = 0f;
+            return true;
+        }
+
+        // A short wound indicator. The original hit already accounts for health and sample damage.
+        public void AdvanceBleeding(float seconds)
+        {
+            if (seconds > 0f) BleedingSeconds = Math.Max(0f, BleedingSeconds - seconds);
+        }
+
+        public bool ApplyDamage(int amount, bool causesBleeding = false)
         {
             if (Phase != ExpeditionPhase.InField || amount <= 0) return false;
             Health = Math.Max(0, Health - amount);
             Inventory.Damage(amount * lossPerDamage);
+            if (causesBleeding) BleedingSeconds = 8f;
             if (Health == 0)
             {
+                BleedingSeconds = 0f;
                 Phase = ExpeditionPhase.Lost;
                 Inventory.Clear();
             }
@@ -62,6 +81,8 @@ namespace Polaris
             foreach (var item in Inventory.Items) earned += item.Value;
             if (earned > 0 && creditResearch != null && !creditResearch(earned)) return false;
             ResearchValue = earned;
+            BleedingSeconds = 0f;
+            Inventory.ClearTonics();
             Phase = ExpeditionPhase.Extracted;
             return true;
         }

@@ -9,7 +9,31 @@ using UnityEngine.UIElements;
 
 namespace Polaris.Tests
 {
-    public class FieldTrialTests
+    // These fixtures exercise exact carry thresholds with a fixed 2 kg starting load.
+    public abstract class FixedLoadTests
+    {
+        FieldRules testRules;
+        FieldRules original;
+        FieldTrial field;
+
+        protected void SetFixedLoad(FieldTrial trial)
+        {
+            field = trial;
+            original = trial.rules;
+            testRules = Object.Instantiate(original);
+            testRules.startingHealthTonics = 0;
+            trial.rules = testRules;
+        }
+
+        [TearDown]
+        public void RestoreLoad()
+        {
+            if (field) field.rules = original;
+            if (testRules) Object.Destroy(testRules);
+        }
+    }
+
+    public class FieldTrialTests : FixedLoadTests
     {
         FieldTrial trial;
 
@@ -20,10 +44,130 @@ namespace Polaris.Tests
             yield return null;
             trial = Object.FindAnyObjectByType<FieldTrial>();
             Assert.AreEqual(ExpeditionPhase.Briefing, trial.Run.Phase);
+            SetFixedLoad(trial);
             trial.Deploy();
         }
 
-        void WalkTo(float x, float z)
+        [Test]
+        public void ForestUsesOneSunWithAPrecomputedLightPattern()
+        {
+            var sun = RenderSettings.sun;
+            Assert.IsTrue(sun && sun.isActiveAndEnabled);
+            Assert.AreEqual(LightType.Directional, sun.type);
+            Assert.AreEqual(LightShadows.None, sun.shadows);
+            Assert.AreEqual(1, Object.FindObjectsByType<Light>().Length);
+            var mask = sun.cookie as Texture2D;
+            Assert.IsNotNull(mask);
+            Assert.LessOrEqual(mask.width, 1024);
+            Assert.AreEqual(mask.width, mask.height);
+            Assert.Greater(mask.mipmapCount, 1);
+            Assert.AreEqual(TextureWrapMode.Clamp, mask.wrapMode);
+        }
+
+        [Test]
+        public void CanopyShaftsShareOneUnlitMeshAndFollowTheSun()
+        {
+            var shafts = trial.sampleCanister.transform.parent.Find("Canopy sun shafts");
+            Assert.IsNotNull(shafts);
+            var renderer = shafts.GetComponent<MeshRenderer>();
+            Assert.AreEqual(trial.SelectedTime == ExpeditionTime.Day, renderer.enabled);
+            Assert.AreEqual(UnityEngine.Rendering.ShadowCastingMode.Off, renderer.shadowCastingMode);
+            var material = renderer.sharedMaterial;
+            Assert.AreEqual("Polaris/CanopySunShafts", material.shader.name);
+            Assert.AreEqual(1, material.passCount);
+            Vector3 toSun = -RenderSettings.sun.transform.forward;
+            Assert.Greater(Vector3.Dot(toSun, (Vector3)material.GetVector("_ToSun")), 0.999f);
+
+            var mesh = shafts.GetComponent<MeshFilter>().sharedMesh;
+            Assert.AreEqual(1, mesh.subMeshCount);
+            Assert.That(mesh.vertexCount, Is.InRange(4, 128 * 4));
+            Assert.AreEqual(0, mesh.vertexCount % 4);
+            Assert.AreEqual(mesh.vertexCount / 4 * 6, mesh.GetIndexCount(0));
+            var vertices = mesh.vertices;
+            var shapes = new System.Collections.Generic.List<Vector4>();
+            mesh.GetUVs(0, shapes);
+            for (int i = 0; i < vertices.Length; i += 4)
+            {
+                var axis = shafts.TransformVector(vertices[i+2] - vertices[i]);
+                Assert.Greater(Vector3.Dot(axis.normalized, toSun), 0.999f);
+                Assert.Greater(Mathf.Abs(shapes[i].z), 0f);
+                Assert.Greater(shapes[i].w, 0f);
+            }
+        }
+
+        [Test]
+        public void DustIsBatchedAndAnchoredInsideTheSunShafts()
+        {
+            var basin = trial.sampleCanister.transform.parent;
+            var shafts = basin.Find("Canopy sun shafts").GetComponent<MeshFilter>().sharedMesh;
+            var dust = basin.Find("Sunlit dust");
+            Assert.IsNotNull(dust);
+            var renderer = dust.GetComponent<MeshRenderer>();
+            Assert.AreEqual(trial.SelectedTime == ExpeditionTime.Day, renderer.enabled);
+            Assert.AreEqual(UnityEngine.Rendering.ShadowCastingMode.Off, renderer.shadowCastingMode);
+            var material = renderer.sharedMaterial;
+            Assert.AreEqual("Polaris/SunlitDust", material.shader.name);
+            Assert.AreEqual(1, material.passCount);
+            Assert.Greater(Vector3.Dot(-RenderSettings.sun.transform.forward,
+                (Vector3)material.GetVector("_ToSun")), 0.999f);
+
+            var mesh = dust.GetComponent<MeshFilter>().sharedMesh;
+            Assert.AreEqual(1, mesh.subMeshCount);
+            Assert.AreEqual(0, mesh.vertexCount % shafts.vertexCount);
+            int count = mesh.vertexCount / shafts.vertexCount;
+            Assert.That(count, Is.InRange(1, 40));
+            Assert.AreEqual(mesh.vertexCount / 4 * 6, mesh.GetIndexCount(0));
+            var axes = shafts.vertices;
+            var points = mesh.vertices;
+            var colors = mesh.colors;
+            var shapes = new System.Collections.Generic.List<Vector4>();
+            mesh.GetUVs(0, shapes);
+            for (int i = 0; i < points.Length; i += 4)
+            {
+                int j = i / (4 * count) * 4;
+                var axis = axes[j+2] - axes[j];
+                float t = Vector3.Dot(points[i] - axes[j], axis) / axis.sqrMagnitude;
+                Assert.That(t, Is.InRange(0.06f, 0.9f));
+                Assert.Less((points[i] - (axes[j] + t * axis)).sqrMagnitude, 0.00001f);
+                Assert.Greater(shapes[i].z, 0f);
+                Assert.Greater(colors[i].a, 0f);
+                Assert.Less(new Vector2(colors[i].r - 0.5f, colors[i].g - 0.5f).magnitude, 0.4f);
+            }
+        }
+
+        [Test]
+        public void ForestWindSharesOneMaterialAndKeepsWoodAndRootsFixed()
+        {
+            var forest = trial.sampleCanister.transform.parent.Find("Basin forest");
+            var material = forest.GetComponentInChildren<MeshRenderer>().sharedMaterial;
+            Assert.AreEqual("Polaris/ForestWind", material.shader.name);
+            Assert.IsTrue(material.enableInstancing);
+            Assert.AreEqual(1, material.GetTexture("_BaseMap").height);
+            var checkedMeshes = new System.Collections.Generic.HashSet<Mesh>();
+            foreach (var filter in forest.GetComponentsInChildren<MeshFilter>())
+            {
+                Assert.AreSame(material, filter.GetComponent<MeshRenderer>().sharedMaterial);
+                var mesh = filter.sharedMesh;
+                if (!checkedMeshes.Add(mesh)) continue;
+                var points = mesh.vertices;
+                var uv = mesh.uv;
+                bool fern = mesh.name.StartsWith("Fern");
+                float maxTravel = 0;
+                for (int i=0; i<points.Length; i++)
+                {
+                    float travel = uv[i].y;
+                    if ((uv[i].x < 0.2f || points[i].y <= 0f) && travel != 0f)
+                        Assert.Fail(mesh.name + " has moving wood or roots.");
+                    if (fern ? travel > 0f : travel < 0f)
+                        Assert.Fail(mesh.name + " uses the wrong flutter speed.");
+                    maxTravel = Mathf.Max(maxTravel, Mathf.Abs(travel));
+                }
+                Assert.That(maxTravel, Is.InRange(0.025f, 0.21f), mesh.name);
+            }
+            Assert.IsNotEmpty(checkedMeshes);
+        }
+
+        void WalkTo(float x, float z, bool checkExposure = false)
         {
             var target = new Vector2(x,z);
             var player = trial.explorer;
@@ -33,8 +177,23 @@ namespace Polaris.Tests
                 var delta = target - new Vector2(p.x,p.z);
                 if (delta.magnitude < 0.12f) return;
                 player.Move(delta.normalized, Vector2.zero, false, 0.02f);
+                if (checkExposure) trial.ResolveHazard(step * 0.02f);
             }
             Assert.Fail($"Route blocked before reaching ({x},{z}), at {player.transform.position}");
+        }
+
+        void WalkToNorthTransport()
+        {
+            WalkTo(0, 17);
+            trial.Interact();
+            Assert.IsFalse(trial.Aboard);
+            Assert.AreEqual(ExpeditionPhase.InField, trial.Run.Phase);
+            WalkTo(0, 29);
+            WalkTo(0, 39);
+            trial.Interact();
+            Assert.IsTrue(trial.Aboard);
+            trial.ConfirmDeparture();
+            trial.AdvanceDeparture(6f);
         }
 
         void TakeSample()
@@ -195,8 +354,7 @@ namespace Polaris.Tests
             Assert.AreEqual(80,trial.Run.Health);
             Assert.AreEqual(80,trial.Run.Inventory.Items[0].Integrity);
             WalkTo(-1.7f,16.8f);
-            WalkTo(0,17);
-            trial.Interact();
+            WalkToNorthTransport();
             trial.Interact();
             Assert.AreEqual(ExpeditionPhase.Extracted,trial.Run.Phase);
             Assert.AreEqual(96,trial.Run.ResearchValue);
@@ -211,14 +369,14 @@ namespace Polaris.Tests
         {
             TakeSample();
             WalkTo(-6,-2.8f);
-            for (int z = -2; z <= 15; ++z)
-            {
-                WalkTo(-6,z);
-                trial.ResolveHazard(z+3);
-            }
-            WalkTo(0,15);
-            WalkTo(0,17);
-            trial.Interact();
+            // Weave around the trunks west of the exposure bed. There is no graded bypass.
+            WalkTo(-5,3,true);
+            WalkTo(-6,7,true);
+            WalkTo(-7,10,true);
+            WalkTo(-6,13,true);
+            WalkTo(-6,15,true);
+            WalkTo(-1.3f,15.25f,true);
+            WalkToNorthTransport();
             Assert.AreEqual(ExpeditionPhase.Extracted,trial.Run.Phase);
             Assert.AreEqual(100,trial.Run.Inventory.Items[0].Integrity);
             Assert.AreEqual(120,trial.Run.ResearchValue);
@@ -246,8 +404,7 @@ namespace Polaris.Tests
         {
             WalkTo(-6,-8);
             WalkTo(-6,16);
-            WalkTo(0,17);
-            trial.Interact();
+            WalkToNorthTransport();
             Assert.AreEqual(ExpeditionPhase.Extracted,trial.Run.Phase);
             Assert.AreEqual(0,trial.Run.ResearchValue);
         }
@@ -274,8 +431,7 @@ namespace Polaris.Tests
             Assert.AreEqual(80, pack.Items[1].Integrity);
             Assert.AreEqual(100, third.Sample.Integrity);
             WalkTo(4.8f,16);
-            WalkTo(0,17);
-            trial.Interact();
+            WalkToNorthTransport();
             Assert.AreEqual(168,trial.Run.ResearchValue);
         }
 

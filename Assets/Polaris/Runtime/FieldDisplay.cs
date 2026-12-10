@@ -10,34 +10,82 @@ namespace Polaris
         public FieldTrial trial;
         VisualElement panel, hud, pack, weaponHud;
         Label reticle, ammoCount, weaponState, creatureHit;
-        ScrollView packItems;
-        Label packLoad, packBreakdown, carryWeight;
+        VisualElement reloadRing;
+        float reloadProgress;
+        VisualElement packItems;
+        Label packLoad, packBreakdown, carryWeight, packHealth;
+        TonicDisplay healthTonics, manaTonics;
         VisualElement groundAmmo;
         Label reserveTotal, groundTotal;
         SliderInt dropCount, takeCount;
         Button dropAmmo, takeAmmo;
         Button closePack;
         int packRevision = -1;
-        Label kicker, heading, description, campResearch, report, objective, vitals, notice;
+        Label kicker, heading, description, campResearch, report, objective, notice;
         Button action;
         VisualElement campPack;
         Label campPackStatus;
         Button upgradePack;
+        Button fighter, mage;
+        Button day, night;
+        VisualElement timePlan;
+        Label timeDetail;
+        Label fieldRole, fatiguePercent, packFatigue, seatFatigue;
+        VisualElement fieldCorner, fatiguePanel, fatigueFill;
         int offeredPackLevel;
+        FieldMap map;
+        CampLoadoutDisplay loadout;
+        public bool EditingLoadout => loadout != null && loadout.Editing;
+        SpellWheel wheel;
+        VisualElement ride, fade;
+        FieldConditions conditions;
+        Label bearing, route, rideStatus;
+        Label flashlight;
+        Button depart, leave;
+        float blackout;
+        static readonly string[] Headings = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
 
         void OnEnable()
         {
             var root = GetComponent<UIDocument>().rootVisualElement;
+            map = new FieldMap(root);
+            loadout = new CampLoadoutDisplay(root);
+            wheel = new SpellWheel(root);
+            conditions = new FieldConditions(root);
+            fieldRole = root.Q<Label>("field-role");
+            fieldCorner = root.Q("field-corner");
+            fatiguePanel = root.Q("fatigue-panel");
+            fatiguePercent = root.Q<Label>("fatigue-percent");
+            packFatigue = root.Q<Label>("pack-fatigue");
+            seatFatigue = root.Q<Label>("seat-fatigue");
+            fatigueFill = root.Q("fatigue-fill");
+            bearing = root.Q<Label>("bearing");
+            flashlight = root.Q<Label>("flashlight");
+            ride = root.Q("ride");
+            fade = root.Q("fade");
+            route = root.Q<Label>("route");
+            rideStatus = root.Q<Label>("ride-status");
+            depart = root.Q<Button>("depart");
+            leave = root.Q<Button>("leave");
+            depart.clicked += Depart;
+            leave.clicked += Leave;
             panel = root.Q("panel");
             hud = root.Q("hud");
             reticle = root.Q<Label>("reticle");
+            reloadRing = root.Q("reload-ring");
+            reloadRing.generateVisualContent += DrawReloadRing;
             creatureHit = root.Q<Label>("creature-hit");
             weaponHud = root.Q("weapon-hud");
             ammoCount = root.Q<Label>("ammo-count");
             weaponState = root.Q<Label>("weapon-state");
             pack = root.Q("pack");
-            packItems = root.Q<ScrollView>("pack-items");
+            packItems = root.Q("pack-items");
             packLoad = root.Q<Label>("pack-load");
+            packHealth = root.Q<Label>("pack-health");
+            healthTonics = new TonicDisplay(root, "health-tonic", "Health", "HP", 3);
+            manaTonics = new TonicDisplay(root, "tonic", "Mana", "MP", 2);
+            healthTonics.Drink.clicked += DrinkHealthTonic;
+            manaTonics.Drink.clicked += DrinkManaTonic;
             packBreakdown = root.Q<Label>("pack-breakdown");
             groundAmmo = root.Q("ground-ammo");
             reserveTotal = root.Q<Label>("reserve-total");
@@ -60,9 +108,18 @@ namespace Polaris
             campPackStatus = root.Q<Label>("camp-pack-status");
             upgradePack = root.Q<Button>("upgrade-pack");
             upgradePack.clicked += UpgradePack;
+            fighter = root.Q<Button>("fighter");
+            mage = root.Q<Button>("mage");
+            fighter.clicked += SelectFighter;
+            mage.clicked += SelectMage;
+            timePlan = root.Q("time-plan");
+            timeDetail = root.Q<Label>("time-detail");
+            day = root.Q<Button>("day");
+            night = root.Q<Button>("night");
+            day.clicked += SelectDay;
+            night.clicked += SelectNight;
             report = root.Q<Label>("report");
             objective = root.Q<Label>("objective");
-            vitals = root.Q<Label>("vitals");
             notice = root.Q<Label>("notice");
             action = root.Q<Button>("action");
             action.clicked += Act;
@@ -70,14 +127,39 @@ namespace Polaris
 
         void OnDisable()
         {
+            if (reloadRing != null) reloadRing.generateVisualContent -= DrawReloadRing;
+            conditions?.Detach();
+            loadout?.Detach();
+            wheel?.Detach();
+            healthTonics?.Detach();
+            manaTonics?.Detach();
+            if (healthTonics != null) healthTonics.Drink.clicked -= DrinkHealthTonic;
+            if (manaTonics != null) manaTonics.Drink.clicked -= DrinkManaTonic;
+            if (depart != null) depart.clicked -= Depart;
+            if (leave != null) leave.clicked -= Leave;
             if (action != null) action.clicked -= Act;
             if (closePack != null) closePack.clicked -= ClosePack;
             if (dropAmmo != null) dropAmmo.clicked -= DropAmmo;
             if (takeAmmo != null) takeAmmo.clicked -= TakeAmmo;
             if (upgradePack != null) upgradePack.clicked -= UpgradePack;
+            if (fighter != null) fighter.clicked -= SelectFighter;
+            if (mage != null) mage.clicked -= SelectMage;
+            if (day != null) day.clicked -= SelectDay;
+            if (night != null) night.clicked -= SelectNight;
         }
 
         void ClosePack() => trial.SetInventoryOpen(false);
+        void DrinkHealthTonic()
+        {
+            if (trial.UseHealthTonic()) Render(trial);
+        }
+
+        void DrinkManaTonic()
+        {
+            if (trial.UseManaTonic()) Render(trial);
+        }
+        void Depart() => trial.ConfirmDeparture();
+        void Leave() => trial.LeaveTransport();
         void DropAmmo()
         {
             if (trial.DropReserve(dropCount.value)) Render(trial);
@@ -89,6 +171,10 @@ namespace Polaris
         }
 
         public void UpgradePack() => trial.TryUpgradePack(offeredPackLevel);
+        void SelectFighter() => trial.SelectRole(ExplorerRole.Fighter);
+        void SelectMage() => trial.SelectRole(ExplorerRole.Mage);
+        void SelectDay() => trial.SelectTime(ExpeditionTime.Day);
+        void SelectNight() => trial.SelectTime(ExpeditionTime.Night);
 
         static void RenderTransfer(SliderInt slider, Button button, int limit, float unitMass, string action, string unavailable)
         {
@@ -99,6 +185,83 @@ namespace Polaris
             slider.SetEnabled(limit > 1);
             button.SetEnabled(limit > 0);
             button.text = limit > 0 ? $"{action} {count}   •   {count * unitMass:0.0##} kg" : unavailable;
+        }
+
+        sealed class TonicDisplay
+        {
+            readonly VisualElement row;
+            readonly Label count, detail;
+            readonly VisualElement dropRow, takeRow;
+            readonly Label ground;
+            readonly SliderInt dropCount, takeCount;
+            readonly Button drop, take;
+            FieldTrial field;
+            TonicStack stock;
+            readonly string resource, unit;
+            readonly int key;
+            public Button Drink { get; }
+
+            public TonicDisplay(VisualElement root, string id, string resource, string unit, int key)
+            {
+                this.resource = resource;
+                this.unit = unit;
+                this.key = key;
+                row = root.Q(id + "-row");
+                count = root.Q<Label>(id + "-count");
+                detail = root.Q<Label>(id + "-detail");
+                Drink = root.Q<Button>("use-" + id);
+                dropRow = root.Q(id + "-drop-row");
+                takeRow = root.Q(id + "-take-row");
+                ground = root.Q<Label>(id + "-ground");
+                dropCount = root.Q<SliderInt>(id + "-drop-count");
+                takeCount = root.Q<SliderInt>(id + "-take-count");
+                drop = root.Q<Button>(id + "-drop");
+                take = root.Q<Button>(id + "-take");
+                drop.clicked += Drop;
+                take.clicked += Take;
+            }
+
+            public void Detach()
+            {
+                drop.clicked -= Drop;
+                take.clicked -= Take;
+            }
+
+            void Drop()
+            {
+                if (field.DropTonics(stock, dropCount.value)) field.display.Render(field);
+            }
+
+            void Take()
+            {
+                if (field.PickUpTonics(stock, takeCount.value)) field.display.Render(field);
+            }
+
+            public void Render(FieldTrial field, TonicStack stock, bool visible, bool canDrink)
+            {
+                this.field = field;
+                this.stock = stock;
+                bool inPack = field.InventoryOpen;
+                row.style.display = visible && inPack ? DisplayStyle.Flex : DisplayStyle.None;
+                if (!visible || !inPack) return;
+                int nearby = field.NearbyTonicCount(stock);
+                bool empty = stock.Count == 0;
+                string name = $"{resource} tonic ×{stock.Count}";
+                string amount = $"+{stock.NextRecovery:0.##} {unit}";
+                string reset = stock.ResetIn > 0 ? $"Full strength in {Mathf.CeilToInt(stock.ResetIn)} s" : "";
+                string gain = stock.LastGain > 0 ? $"\nRestored {stock.LastGain:0.##} {unit}" : "";
+                count.text = $"{name}   •   {stock.MassKg:0.0##} kg";
+                Drink.text = empty ? "Empty" : canDrink ? $"Drink   [{key}]" : $"{resource} full";
+                Drink.SetEnabled(canDrink);
+                string timing = reset.Length > 0 ? reset : $"Repeat within {stock.ResetSeconds:0.#} s for 10% less";
+                detail.text = (empty && nearby == 0 ? "None nearby. Resupplied next expedition." :
+                    $"Next dose   {amount}    •    {timing}") + gain;
+                dropRow.style.display = empty ? DisplayStyle.None : DisplayStyle.Flex;
+                takeRow.style.display = nearby > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+                RenderTransfer(dropCount, drop, stock.Count, stock.UnitMassKg, "Drop", "Empty");
+                ground.text = $"Ground ×{nearby}";
+                RenderTransfer(takeCount, take, field.FittingTonics(stock), stock.UnitMassKg, "Take", "Too heavy");
+            }
         }
 
         void RenderPack(FieldInventory inventory, FieldCarbine weapon)
@@ -149,10 +312,67 @@ namespace Polaris
             label.EnableInClassList("heavy", heavy);
         }
 
+        void RenderFatigue(FieldTrial field)
+        {
+            var explorer = field.explorer;
+            bool slowing = explorer.Fatigue > FieldExplorer.SlowdownStarts;
+            bool tired = slowing || explorer.Exhausted;
+            string state = explorer.Exhausted ? $"No sprint until fatigue falls to {FieldExplorer.SprintRecovery:0}%"
+                : slowing ? "Moving slower" : "";
+            float percent = explorer.Exhausted ? Mathf.Ceil(explorer.Fatigue) : Mathf.Floor(explorer.Fatigue);
+            if (field.Aboard || field.InventoryOpen)
+            {
+                var label = field.Aboard ? seatFatigue : packFatigue;
+                label.text = $"Fatigue   {percent:0}%" + (tired ? "   •   " + state : "");
+                label.EnableInClassList("tired", tired);
+                return;
+            }
+            fatiguePercent.text = $"{percent:0}%";
+            fatigueFill.style.width = Length.Percent(explorer.Fatigue);
+            fatiguePanel.EnableInClassList("tired", tired);
+        }
+
         void Act()
         {
             if (trial.Paused) trial.SetPaused(false);
             else trial.Deploy();
+        }
+
+        void RenderRide(FieldTrial field, bool visible)
+        {
+            var truck = field.Ride;
+            ride.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
+            if (visible)
+            {
+                route.text = $"POLARIS   /   {truck.direction.ToUpperInvariant()} TRANSPORT     {truck.Occupancy}/{truck.Capacity}";
+                rideStatus.text = truck.Arrived ? "Camp save failed. Retry to finish recovery." :
+                    truck.Moving ? "Returning to Camp Polaris" :
+                    $"Samples aboard   {field.Run.Inventory.Items.Count}   •   Sites surveyed   {field.SurveyCount}";
+                depart.text = truck.Arrived ? "Retry save   [Enter]" : "Depart   [Enter]";
+                depart.style.display = !truck.Moving || truck.Arrived ? DisplayStyle.Flex : DisplayStyle.None;
+                leave.style.display = truck.Moving ? DisplayStyle.None : DisplayStyle.Flex;
+            }
+            if (field.Run.Phase == ExpeditionPhase.Extracted)
+                blackout = Mathf.MoveTowards(blackout, 0f, Time.unscaledDeltaTime * 2f);
+            else blackout = visible && !truck.Arrived ? truck.Fade : 0f;
+            fade.style.display = blackout > 0f ? DisplayStyle.Flex : DisplayStyle.None;
+            fade.style.opacity = blackout;
+        }
+
+        static string RouteHint(FieldTrial field)
+        {
+            var player = field.explorer.transform;
+            string facing = Headings[Mathf.RoundToInt(player.eulerAngles.y / 45f) % 8];
+            float nearest = float.PositiveInfinity;
+            string direction = "";
+            foreach (var truck in field.transports)
+            {
+                float distance = Vector3.Distance(player.position, truck.transform.position);
+                if (distance >= nearest) continue;
+                nearest = distance;
+                direction = truck.direction;
+            }
+            return $"Facing {facing}    •    Nearest truck   {direction}   {nearest:0} m";
         }
 
         public void Render(FieldTrial field)
@@ -161,50 +381,87 @@ namespace Polaris
             bool active = run.Phase == ExpeditionPhase.InField;
             bool fieldView = active && !field.Paused;
             panel.style.display = fieldView ? DisplayStyle.None : DisplayStyle.Flex;
-            hud.style.display = fieldView ? DisplayStyle.Flex : DisplayStyle.None;
+            wheel.Render(field);
+            bool showHud = fieldView && !field.Aboard && !field.Spells.Open;
+            hud.style.display = showHud ? DisplayStyle.Flex : DisplayStyle.None;
+            fieldCorner.style.display = field.InventoryOpen ? DisplayStyle.None : DisplayStyle.Flex;
+            bool showTimer = showHud && !field.InventoryOpen && field.Weapon.Reloading;
+            reloadRing.style.display = showTimer ? DisplayStyle.Flex : DisplayStyle.None;
+            if (showTimer && reloadProgress != field.Weapon.ReloadProgress)
+            {
+                reloadProgress = field.Weapon.ReloadProgress;
+                reloadRing.MarkDirtyRepaint();
+            }
+            map.Render(field, fieldView && field.MapOpen);
+            pack.EnableInClassList("solo", field.InventoryOpen && !field.MapOpen);
+            RenderRide(field, fieldView && field.Aboard);
             pack.style.display = fieldView && field.InventoryOpen ? DisplayStyle.Flex : DisplayStyle.None;
             if (fieldView)
             {
+                RenderFatigue(field);
+                if (field.Aboard) return;
+                conditions.Render(field);
+                fieldRole.text = $"POLARIS   /   {field.SelectedRole.ToString().ToUpperInvariant()}   /   {(field.SelectedTime == ExpeditionTime.Night ? "NIGHT" : "DAY")}";
                 var inventory = run.Inventory;
-                var items = inventory.Items;
-                objective.text = run.CarriesSample ? "Return to the green beacon" : "Recover a field sample";
-                var load = $"HEALTH   {run.Health}     /     PACK   {items.Count}/{inventory.Capacity}";
-                vitals.text = items.Count == 1 ? $"{load}     /     INTEGRITY   {items[0].Integrity:0}%" : load;
+                flashlight.style.display = field.SelectedTime == ExpeditionTime.Night ? DisplayStyle.Flex : DisplayStyle.None;
+                flashlight.text = field.FlashlightOn ? "[T]  Flashlight   ON" : "[T]  Flashlight   OFF";
+                flashlight.EnableInClassList("lit", field.FlashlightOn);
                 RenderWeight(carryWeight, inventory, "Load   ");
                 reticle.style.display = field.InventoryOpen ? DisplayStyle.None : DisplayStyle.Flex;
                 weaponHud.style.display = field.InventoryOpen ? DisplayStyle.None : DisplayStyle.Flex;
                 if (!field.InventoryOpen) RenderWeapon(field.Weapon);
-                var creature = field.Creature;
-                bool showHit = !field.InventoryOpen && creature && creature.ShowingHit;
+                var creature = field.ShowingHit;
+                bool showHit = !field.InventoryOpen && creature;
                 creatureHit.style.display = showHit ? DisplayStyle.Flex : DisplayStyle.None;
                 if (showHit) creatureHit.text = creature.Health == 0 ? "Creature down" : $"Creature   {creature.Health} / {creature.MaxHealth} HP";
                 string message = "";
-                if (field.InventoryOpen) RenderPack(inventory, field.Weapon);
+                if (field.InventoryOpen)
+                {
+                    objective.text = run.CarriesSample ? "Reach a Polaris transport" : "Recover a field sample";
+                    bearing.text = RouteHint(field);
+                    packHealth.text = $"Health   {run.Health:0.##} / {run.MaxHealth}" +
+                        (field.DamageNotice.Length > 0 ? "\n" + field.DamageNotice : "");
+                    healthTonics.Render(field, inventory.HealthTonics, true, field.CanUseHealthTonic);
+                    manaTonics.Render(field, inventory.ManaTonics, field.SelectedRole == ExplorerRole.Mage, field.CanUseManaTonic);
+                    RenderPack(inventory, field.Weapon);
+                }
                 else
                 {
                     var (pickup, ammo, rounds) = field.InteractionTarget();
                     if (rounds > 0)
                     {
                         string amount = rounds == ammo.Count ? $"{rounds}" : $"{rounds} of {ammo.Count}";
-                        message = $"[E]  Take {amount} reserve ammo   •   {rounds * field.Weapon.RoundMassKg:0.0##} kg    [Tab]  Choose amount";
+                        message = $"[E]  Take {amount} reserve ammo   •   {rounds * field.Weapon.RoundMassKg:0.0##} kg    [I]  Choose amount";
                     }
                     else if (field.CanCollect(pickup))
                     {
                         string actionText = pickup.CanHarvest ? "[E]  Harvest creature tissue" : $"[E]  Collect {pickup.Sample.Name}";
                         message = $"{actionText}   •   {pickup.Sample.MassKg:0.0} kg";
                     }
-                    else if (field.Near(field.returnBeacon))
+                    else if (field.NearbyTransport() is FieldTransport truck)
                     {
-                        message = run.CarriesSample ? "[E]  Extract with samples" : "[E]  Extract empty-handed";
-                        if (run.CarriesSample && field.Camp.SaveFailed) message = "Could not save research. [E] Retry extraction";
+                        message = truck.Occupancy < truck.Capacity
+                            ? $"[E]  Board {truck.direction} transport   •   {truck.Occupancy}/{truck.Capacity}"
+                            : $"{truck.direction} transport full";
+                    }
+                    else if (field.NearbySurvey() is Transform site)
+                        message = field.Surveyed(site) ? $"{site.name}   •   Survey recorded" : $"[E]  Survey {site.name}";
+                    else if (field.NearbyTonicTarget() is TonicStack stock)
+                    {
+                        int nearby = field.NearbyTonicCount(stock);
+                        int fitting = field.FittingTonics(stock);
+                        string kind = stock == inventory.HealthTonics ? "Health tonic" : "Mana tonic";
+                        string amount = fitting == nearby ? $"{fitting}" : $"{fitting} of {nearby}";
+                        message = fitting > 0
+                            ? $"[E]  Take {amount}   •   {kind}   •   {fitting * stock.UnitMassKg:0.0##} kg    [I]  Choose amount"
+                            : $"Too heavy   •   {kind} ×{nearby} on ground    [I]  Manage pack";
                     }
                     else if (ammo != null)
-                        message = $"Too heavy   •   {ammo.Count} reserve ammo on ground    [Tab]  Manage pack";
+                        message = $"Too heavy   •   {ammo.Count} reserve ammo on ground    [I]  Manage pack";
                     else if (pickup != null)
-                        message = inventory.IsFull ? "Pack full    [Tab]  Manage samples" :
-                            $"Too heavy   •   {pickup.Sample.MassKg:0.0##} kg needed, {Mathf.Max(0, inventory.WeightLimitKg - inventory.MassKg):0.0##} kg free    [Tab]  Manage pack";
+                        message = inventory.IsFull ? "Pack full    [I]  Manage samples" :
+                            $"Too heavy   •   {pickup.Sample.MassKg:0.0##} kg needed, {Mathf.Max(0, inventory.WeightLimitKg - inventory.MassKg):0.0##} kg free    [I]  Manage pack";
                 }
-                if (field.DamageNotice.Length > 0) message = field.DamageNotice;
                 notice.text = message;
                 notice.style.display = message.Length == 0 ? DisplayStyle.None : DisplayStyle.Flex;
                 return;
@@ -212,6 +469,8 @@ namespace Polaris
 
             campResearch.style.display = active ? DisplayStyle.None : DisplayStyle.Flex;
             campPack.style.display = campResearch.style.display;
+            timePlan.style.display = campResearch.style.display;
+            loadout.Render(field, active);
             if (!active) RenderCamp(field);
             if (active)
             {
@@ -220,22 +479,22 @@ namespace Polaris
             else if (run.Phase == ExpeditionPhase.Briefing)
             {
                 SetPanel("CAMP POLARIS    /    FIELD BRIEFING", "Recovery trial",
-                    "Collect a blue sample case or harvest a downed creature. Bring samples to the green extraction gate. Amber ground damages you and the samples you carry.",
-                    "WASD  move   •   Shift  run   •   Space  jump   •   E  interact   •   Tab  pack\nRight mouse  aim   •   Left mouse  fire   •   R  reload", "Deploy   [Enter]");
+                    "Recover blue samples and survey the high ground. Amber exposure zones damage you and your samples. Choose a transport on the map, board with E and confirm departure.",
+                    "WASD  move   •   Shift  run   •   Space  jump   •   E  interact   •   I  pack   •   Tab  map + pack\nRight mouse  aim   •   Left mouse  fire   •   R  reload", $"Deploy   /   {field.SelectedTime}   [Enter]");
             }
             else if (run.Phase == ExpeditionPhase.Lost)
             {
                 SetPanel("CAMP POLARIS    /    FIELD REPORT", "Contact lost",
-                    "The expedition ended before reaching the extraction gate.", "Samples recovered   0     /     Research value   0", "New trial   [Enter]");
+                    "The expedition ended before the transport returned to camp.", "Samples recovered   0     /     Research value   0", $"New trial   /   {field.SelectedTime}   [Enter]");
             }
             else
             {
                 var items = run.Inventory.Items;
-                SetPanel("CAMP POLARIS    /    FIELD REPORT", run.CarriesSample ? "Specimens recovered" : "Returned empty-handed",
+                SetPanel("CAMP POLARIS    /    FIELD REPORT", run.CarriesSample ? "Specimens recovered" : "Returned to camp",
                     run.CarriesSample ? $"Research value   {run.ResearchValue} of {items.Sum(item => item.BaseValue)}\n" +
                         string.Join("\n", items.Select(item => $"{item.Name}   {item.Integrity:0}%"))
                         : "No sample was handed over. Research value   0",
-                    $"Explorer returned     /     Health   {run.Health}", "New trial   [Enter]");
+                    $"{field.Ride.direction} transport    /    Health   {run.Health:0.##}    /    Surveys recovered   {field.SurveyCount}/{field.surveySites.Length}", $"New trial   /   {field.SelectedTime}   [Enter]");
             }
         }
 
@@ -247,22 +506,56 @@ namespace Polaris
             campResearch.text = "Camp research total   " + (camp.Total?.ToString("N0") ?? "Unavailable");
             string availability = camp.Balance?.ToString("N0") ?? "Unavailable";
             string capacity = $"{field.NextPackCapacity} slots" + (cost.HasValue ? "" : " (max)");
-            var inventory = field.Run.Inventory;
-            campPackStatus.text = $"Available research   {availability}    •    Next pack   {capacity}, {inventory.LimitForSlots(field.NextPackCapacity):0.0} kg";
+            float fighterLimit = field.PreviewLimitKg(ExplorerRole.Fighter, field.NextPackCapacity);
+            float mageLimit = field.PreviewLimitKg(ExplorerRole.Mage, field.NextPackCapacity);
+            fighter.text = $"[1]  Fighter    {fighterLimit:0.0} kg";
+            mage.text = $"[2]  Mage    {mageLimit:0.0} kg";
+            fighter.EnableInClassList("selected", field.SelectedRole == ExplorerRole.Fighter);
+            mage.EnableInClassList("selected", field.SelectedRole == ExplorerRole.Mage);
+            bool afterDark = field.SelectedTime == ExpeditionTime.Night;
+            day.EnableInClassList("selected", !afterDark);
+            night.EnableInClassList("selected", afterDark);
+            timeDetail.text = afterDark
+                ? "Reduced visibility in moonlight. Press T to toggle your flashlight."
+                : "Sunlight and longer visibility for the entire expedition.";
+            campPackStatus.text = $"Available research   {availability}    •    Next pack   {capacity}";
             if (camp.SaveFailed) campPackStatus.text += "\nCamp save unavailable. Check storage and retry.";
             upgradePack.style.display = cost.HasValue ? DisplayStyle.Flex : DisplayStyle.None;
             if (cost.HasValue)
             {
                 int slots = field.NextPackCapacity + 1;
-                upgradePack.text = $"[U]  Expand pack to {slots} slots, {inventory.LimitForSlots(slots):0.0} kg   •   {cost.Value:N0} RP";
+                upgradePack.text = $"[U]  Expand pack to {slots} slots, {field.PreviewLimitKg(field.SelectedRole, slots):0.0} kg   •   {cost.Value:N0} RP";
                 upgradePack.SetEnabled(camp.Balance >= cost.Value);
+            }
+        }
+
+        void DrawReloadRing(MeshGenerationContext context)
+        {
+            var bounds = reloadRing.contentRect;
+            float radius = Mathf.Min(bounds.width, bounds.height) * 0.5f - 4f;
+            if (radius <= 0f) return;
+            var painter = context.painter2D;
+            painter.lineCap = LineCap.Round;
+            // A dark rim keeps the thin track visible against both sky and foliage.
+            Stroke(360f, 6f, new Color32(9, 22, 26, 210));
+            Stroke(360f, 3f, new Color32(101, 124, 125, 230));
+            if (reloadProgress > 0f)
+                Stroke(360f * reloadProgress, 3.5f, new Color32(157, 255, 210, 255));
+
+            void Stroke(float sweep, float width, Color color)
+            {
+                painter.lineWidth = width;
+                painter.strokeColor = color;
+                painter.BeginPath();
+                painter.Arc(bounds.center, radius, -90f, -90f + sweep);
+                painter.Stroke();
             }
         }
 
         void RenderWeapon(FieldCarbine weapon)
         {
             ammoCount.text = $"{weapon.Loaded}  /  {weapon.Reserve}";
-            if (weapon.Reloading) weaponState.text = $"Reloading   {weapon.ReloadRemaining:0.0} s";
+            if (weapon.Reloading) weaponState.text = "Reloading";
             else if (weapon.Loaded == 0) weaponState.text = weapon.Reserve > 0 ? "Empty   [R] Reload" : "Out of ammunition";
             else weaponState.text = "Loaded / reserve";
             reticle.text = weapon.ShowingImpact ? "×" : weapon.Aiming ? "·" : "+";

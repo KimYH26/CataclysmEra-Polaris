@@ -46,6 +46,124 @@ namespace Polaris.Tests
             Physics.SyncTransforms();
         }
 
+        IEnumerator ApproachListenerQuietly()
+        {
+            var listener = trial.Listener;
+            MovePlayer(listener.transform.position + Vector3.right * 3.2f + Vector3.up * 0.5f);
+            for (int i = 0; i < 45; ++i)
+            {
+                trial.explorer.Move(Vector2.zero, Vector2.zero, false, 1f / 60f);
+                yield return null;
+            }
+            Assert.AreEqual(CreatureState.Idle, listener.State);
+        }
+
+        IEnumerator WaitForListener(CreatureState state, int frames = 180)
+        {
+            for (int i = 0; i < frames && trial.Listener.State != state; ++i) yield return null;
+            Assert.AreEqual(state, trial.Listener.State);
+        }
+
+        [UnityTest]
+        public IEnumerator ListenerIgnoresSightWalkingAndStationarySprintButStrikesOneAudibleFootstepOnce()
+        {
+            yield return ApproachListenerQuietly();
+            var player = trial.explorer;
+            player.Move(Vector2.left, Vector2.zero, false, 0.05f);
+            player.Move(Vector2.zero, Vector2.zero, true, 0.05f);
+            for (int i = 0; i < 20; ++i) yield return null;
+            Assert.AreEqual(CreatureState.Idle, trial.Listener.State);
+            player.Move(Vector2.right, Vector2.zero, true, 0.08f);
+            yield return WaitForListener(CreatureState.Windup);
+            Assert.AreEqual(100, trial.Run.Health);
+            trial.SetPaused(true);
+            for (int i = 0; i < 55; ++i) yield return null;
+            Assert.AreEqual(100, trial.Run.Health);
+            trial.SetPaused(false);
+            yield return WaitForListener(CreatureState.Idle, 300);
+            Assert.AreEqual(75, trial.Run.Health);
+            Assert.Greater(trial.Run.BleedingSeconds, 0f);
+        }
+
+        [UnityTest]
+        public IEnumerator ListenerAttacksAbandonedSoundAndLocksTheCircleDuringWindup()
+        {
+            yield return ApproachListenerQuietly();
+            trial.explorer.Move(Vector2.up, Vector2.zero, true, 0.05f);
+            var origin = trial.explorer.transform.position;
+            MovePlayer(trial.rules.listenerHabitat + Vector3.right * 6);
+            yield return WaitForListener(CreatureState.Windup);
+            var ring = trial.Listener.transform.Find("Listener strike").GetComponent<LineRenderer>();
+            Assert.IsTrue(ring.enabled);
+            Vector3 center = (ring.GetPosition(0) + ring.GetPosition(ring.positionCount / 2)) * 0.5f;
+            Assert.AreEqual(origin.x, center.x, 0.05f);
+            Assert.AreEqual(origin.z, center.z, 0.05f);
+            trial.explorer.View.transform.forward = Vector3.up;
+            trial.Weapon.Advance(0.25f, false, true, false);
+            yield return null;
+            Assert.AreEqual(CreatureState.Windup, trial.Listener.State);
+            Assert.AreEqual(center, (ring.GetPosition(0) + ring.GetPosition(ring.positionCount / 2)) * 0.5f);
+            for (int i = 0; i < 52; ++i) yield return null;
+            Assert.IsFalse(ring.enabled);
+            Assert.AreEqual(100, trial.Run.Health);
+        }
+
+        [UnityTest]
+        public IEnumerator DistantShotDrawsListenerToSourceAndSilenceDoesNotUpdateDestination()
+        {
+            var listener = trial.Listener;
+            var agent = listener.GetComponent<NavMeshAgent>();
+            MovePlayer(new Vector3(-21, 1, -21));
+            trial.explorer.View.transform.forward = Vector3.up;
+            trial.Weapon.Advance(0.3f, false, true, false);
+            yield return null;
+            Assert.AreEqual(CreatureState.Idle, listener.State);
+            var source = creature.transform.position;
+            creature.ResetEncounter(trial, trial.rules.outerHabitats[0]);
+            MovePlayer(source);
+            for (int i = 0; i < 10; ++i) yield return null;
+            trial.explorer.Move(Vector2.right, Vector2.zero, true, 0.04f);
+            yield return null;
+            Assert.AreEqual(CreatureState.Idle, listener.State);
+            source = trial.explorer.transform.position;
+            trial.explorer.View.transform.forward = Vector3.up;
+            trial.Weapon.Advance(0.3f, false, true, false);
+            yield return WaitForListener(CreatureState.Chase);
+            Assert.Less(Vector3.Distance(agent.destination, source), 1f);
+            MovePlayer(trial.insertion.position);
+            for (int i = 0; i < 12; ++i) yield return null;
+            Assert.Less(Vector3.Distance(agent.destination, source), 1f);
+
+            var next = trial.rules.listenerHabitat + Vector3.right * 3.2f;
+            MovePlayer(next);
+            trial.explorer.View.transform.forward = Vector3.up;
+            trial.Weapon.Advance(0.3f, false, true, false);
+            yield return null;
+            yield return null;
+            Assert.Less(Vector3.Distance(agent.destination, next), 1f, "A newer sound redirects the pursuit.");
+        }
+
+        [UnityTest]
+        public IEnumerator DownedListenerCancelsStrikeYieldsOneSampleAndResetsOnDeployment()
+        {
+            yield return ApproachListenerQuietly();
+            var listener = trial.Listener;
+            trial.explorer.Move(Vector2.up, Vector2.zero, true, 0.05f);
+            yield return WaitForListener(CreatureState.Windup);
+            listener.TakeHit(listener.MaxHealth);
+            Assert.IsFalse(listener.transform.Find("Listener strike").GetComponent<LineRenderer>().enabled);
+            MovePlayer(listener.transform.position + Vector3.back);
+            trial.Interact();
+            trial.Interact();
+            Assert.AreEqual(1, trial.Run.Inventory.Items.Count);
+            Assert.AreEqual("Listener tissue", trial.Run.Inventory.Items[0].Name);
+            trial.ApplyExplorerDamage(100, "End trial");
+            trial.Deploy();
+            Assert.AreSame(listener, trial.Listener);
+            Assert.AreEqual(CreatureState.Idle, listener.State);
+            Assert.AreEqual(listener.MaxHealth, listener.Health);
+        }
+
         void BlockSight()
         {
             wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -116,8 +234,7 @@ namespace Polaris.Tests
             Assert.IsNull(trial.NearestPickup());
             trial.Run.ApplyDamage(20);
             Assert.AreEqual(144, tissue.Value);
-            MovePlayer(trial.returnBeacon.position);
-            trial.Interact();
+            VehicleTests.ReturnToCamp(trial);
             trial.Interact();
             Assert.AreEqual(ExpeditionPhase.Extracted, trial.Run.Phase);
             Assert.AreEqual(240, trial.Run.ResearchValue);
@@ -185,8 +302,7 @@ namespace Polaris.Tests
             trial.SetInventoryOpen(true);
             Assert.IsTrue(trial.Drop(first));
             trial.SetInventoryOpen(false);
-            MovePlayer(trial.returnBeacon.position);
-            trial.Interact();
+            VehicleTests.ReturnToCamp(trial);
             Assert.AreEqual(ExpeditionPhase.Extracted, trial.Run.Phase);
             Assert.AreEqual(0, trial.Run.ResearchValue);
 
@@ -209,7 +325,7 @@ namespace Polaris.Tests
         [UnityTest]
         public IEnumerator PursuitClosesDistanceAndStrikeDamagesExplorerAndCarriedSample()
         {
-            Assert.AreEqual(1, Object.FindObjectsByType<FieldCreature>(FindObjectsSortMode.None).Length);
+            Assert.AreEqual(2 + trial.rules.outerHabitats.Length, Object.FindObjectsByType<FieldCreature>(FindObjectsSortMode.None).Length);
             Assert.AreEqual(CreatureState.Idle, creature.State);
             MovePlayer(new Vector3(0f, 0f, -2.8f));
             trial.Interact();
@@ -226,6 +342,7 @@ namespace Polaris.Tests
                 $"State {creature.State}, creature {creature.transform.position}, player {trial.explorer.transform.position}, path {agent.pathStatus}, remaining {agent.remainingDistance}");
             Assert.AreEqual(85, trial.Run.Inventory.Items[0].Integrity);
             StringAssert.Contains("Creature", trial.DamageNotice);
+            Assert.Greater(trial.Run.BleedingSeconds, 0f);
             for (int i = 0; i < 12; i++) yield return null;
             Assert.AreEqual(85, trial.Run.Health);
             trial.Run.ApplyDamage(70);
@@ -291,8 +408,7 @@ namespace Polaris.Tests
             Assert.AreEqual("Creature down", feedback.text);
             Assert.AreEqual(100, trial.Run.Health);
             Assert.AreEqual(0, trial.Run.ResearchValue);
-            MovePlayer(trial.returnBeacon.position);
-            trial.Interact();
+            VehicleTests.ReturnToCamp(trial);
             trial.Deploy();
             Assert.AreSame(creature, trial.Creature);
             Assert.AreEqual(60, creature.Health);

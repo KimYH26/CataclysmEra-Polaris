@@ -35,8 +35,68 @@ namespace Polaris.Tests
         }
     }
 
+    // A role selected by one test must not become the starting role of another test.
+    // The suite fixture removes these subdirectories after all scenes have finished.
+    public abstract class IsolatedCampTests
+    {
+        const string SaveVariable = "POLARIS_SAVE_DIRECTORY";
+        string previous;
+        protected string directory;
+
+        [UnitySetUp]
+        public IEnumerator IsolateCamp()
+        {
+            previous = Environment.GetEnvironmentVariable(SaveVariable);
+            directory = Path.Combine(previous, "camp-" + Guid.NewGuid().ToString("N"));
+            Environment.SetEnvironmentVariable(SaveVariable, directory);
+            yield break;
+        }
+
+        [TearDown]
+        public void RestoreDirectory() => Environment.SetEnvironmentVariable(SaveVariable, previous);
+    }
+
     public class CampResearchTests
     {
+        [UnityTest]
+        public IEnumerator FailedArrivalCanRetryWithoutAnotherTripOrDoubleCredit()
+        {
+            const string variable = "POLARIS_SAVE_DIRECTORY";
+            string previous = Environment.GetEnvironmentVariable(variable);
+            string folder = Path.Combine(Application.temporaryCachePath, "arrival-test-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            Environment.SetEnvironmentVariable(variable, folder);
+            try
+            {
+                yield return SceneManager.LoadSceneAsync("FieldTrial");
+                var trial = UnityEngine.Object.FindAnyObjectByType<FieldTrial>();
+                trial.Deploy();
+                CollectAt(trial, trial.sampleCanister.transform);
+                CollectAt(trial, trial.transports[3].entry);
+                trial.ConfirmDeparture();
+                string path = Path.Combine(folder, "camp-research.txt");
+                File.WriteAllText(path, "invalid");
+                trial.AdvanceDeparture(6f);
+                trial.display.Render(trial);
+                Assert.IsTrue(trial.Ride.Arrived);
+                Assert.AreEqual(ExpeditionPhase.InField, trial.Run.Phase);
+                Assert.AreEqual("invalid", File.ReadAllText(path));
+                var ui = trial.display.GetComponent<UIDocument>().rootVisualElement;
+                StringAssert.Contains("Retry", ui.Q<Button>("depart").text);
+                Assert.AreEqual(DisplayStyle.None, ui.Q("fade").style.display.value);
+                File.WriteAllText(path, "20");
+                trial.ConfirmDeparture();
+                trial.ConfirmDeparture();
+                Assert.AreEqual(ExpeditionPhase.Extracted, trial.Run.Phase);
+                Assert.AreEqual(140L, new CampResearch(folder).Total);
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable(variable, previous);
+                Directory.Delete(folder, true);
+            }
+        }
+
         [UnityTest]
         public IEnumerator RecoveredResearchSurvivesReturningToCampAndReloadingTheScene()
         {
@@ -49,8 +109,7 @@ namespace Polaris.Tests
             trial.explorer.PlaceAt(trial.sampleCanister.transform);
             trial.Interact();
             trial.Run.ApplyDamage(20);
-            trial.explorer.PlaceAt(trial.returnBeacon);
-            trial.Interact();
+            VehicleTests.ReturnToCamp(trial);
             trial.Interact();
             Assert.AreEqual(96, trial.Run.ResearchValue);
             Assert.AreEqual(startingTotal + 96, trial.Camp.Total);
@@ -60,14 +119,12 @@ namespace Polaris.Tests
             trial.Creature.TakeHit(trial.Creature.MaxHealth);
             trial.explorer.PlaceAt(trial.Creature.transform);
             trial.Interact();
-            trial.explorer.PlaceAt(trial.returnBeacon);
-            trial.Interact();
+            VehicleTests.ReturnToCamp(trial);
             Assert.AreEqual(180, trial.Run.ResearchValue);
             long expected = startingTotal + 276;
             CheckCampLabel(trial, expected);
             trial.Deploy();
-            trial.explorer.PlaceAt(trial.returnBeacon);
-            trial.Interact();
+            VehicleTests.ReturnToCamp(trial);
             Assert.AreEqual(0, trial.Run.ResearchValue);
             CheckCampLabel(trial, expected);
             trial.Deploy();
@@ -193,10 +250,13 @@ namespace Polaris.Tests
                 Assert.IsFalse(trial.TryUpgradePack(0));
                 trial.Deploy();
                 CollectAt(trial, trial.sampleCanister.transform);
-                CollectAt(trial, trial.returnBeacon);
+                VehicleTests.ReturnToCamp(trial);
                 trial.display.Render(trial);
                 Assert.IsTrue(button.enabledSelf);
                 StringAssert.Contains("120 RP", button.text);
+                Assert.IsTrue(trial.SetLoadout(35, 0, 24));
+                trial.display.Render(trial);
+                Assert.IsFalse(ui.Q<Button>("action").enabledSelf);
                 using (var press = NavigationSubmitEvent.GetPooled())
                 {
                     press.target = button;
@@ -207,6 +267,11 @@ namespace Polaris.Tests
                 Assert.AreEqual(120L, trial.Camp.Total);
                 Assert.AreEqual(2, trial.Run.Inventory.Capacity, "The report must retain the finished expedition's pack.");
                 Assert.AreEqual(3, trial.NextPackCapacity);
+                Assert.AreEqual(5.5f, trial.PreviewLimitKg(ExplorerRole.Mage, trial.NextPackCapacity));
+                trial.display.Render(trial);
+                StringAssert.Contains("5.5 / 6.5 kg", ui.Q<Label>("departure-weight").text);
+                Assert.IsTrue(ui.Q<Button>("action").enabledSelf);
+                trial.ResetLoadout();
                 trial.Deploy();
                 Assert.AreEqual(3, trial.Run.Inventory.Capacity);
                 Assert.AreEqual(6.5f, trial.Run.Inventory.WeightLimitKg);
@@ -216,10 +281,14 @@ namespace Polaris.Tests
                 Assert.AreEqual(DisplayStyle.None, ui.Q("camp-pack").style.display.value);
                 Assert.IsFalse(trial.TryUpgradePack(1));
                 trial.SetPaused(false);
+                // The three samples weigh 4.3 kg. Using one tonic leaves exactly 4.3 kg free.
+                trial.ApplyExplorerDamage(10, "Test");
+                Assert.IsTrue(trial.UseHealthTonic());
                 CollectMapSamples(trial);
                 Assert.AreEqual(3, trial.Run.Inventory.Items.Count);
+                Assert.AreEqual(6.5f, trial.Run.Inventory.MassKg, 0.0001f);
                 Assert.IsTrue(trial.Run.Inventory.IsFull);
-                CollectAt(trial, trial.returnBeacon);
+                VehicleTests.ReturnToCamp(trial);
                 trial.display.Render(trial);
                 yield return PressUpgradeKey();
                 Assert.AreEqual(2, trial.Camp.PackLevel);
@@ -234,6 +303,12 @@ namespace Polaris.Tests
                 Assert.AreEqual(480L, trial.Camp.Total);
                 StringAssert.Contains("4 slots (max)", ui.Q<Label>("camp-pack-status").text);
                 Assert.AreEqual(DisplayStyle.None, ui.Q<Button>("upgrade-pack").style.display.value);
+                StringAssert.Contains("7.0 kg", ui.Q<Button>("mage").text);
+                trial.SelectRole(ExplorerRole.Mage);
+                trial.Deploy();
+                Assert.AreEqual(7f, trial.Run.Inventory.WeightLimitKg);
+                trial.ApplyExplorerDamage(100, "Return to camp");
+                trial.SelectRole(ExplorerRole.Fighter);
                 trial.Deploy();
                 CollectMapSamples(trial);
                 trial.Creature.TakeHit(trial.Creature.MaxHealth);
@@ -282,8 +357,8 @@ namespace Polaris.Tests
         static void CollectMapSamples(FieldTrial trial)
         {
             CollectAt(trial, trial.sampleCanister.transform);
-            foreach (var site in trial.rules.additionalSamples)
-                CollectAt(trial, GameObject.Find(site.label).transform);
+            CollectAt(trial, GameObject.Find("Soil core").transform);
+            CollectAt(trial, GameObject.Find("Rock fragment").transform);
         }
     }
 }

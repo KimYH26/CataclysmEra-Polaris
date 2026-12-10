@@ -10,7 +10,7 @@ using MouseButton = UnityEngine.InputSystem.LowLevel.MouseButton;
 
 namespace Polaris.Tests
 {
-    public class FieldCarbineTests
+    public class FieldCarbineTests : FixedLoadTests
     {
         FieldTrial trial;
         FieldCarbine gun;
@@ -23,6 +23,7 @@ namespace Polaris.Tests
             trial = Object.FindAnyObjectByType<FieldTrial>();
             gun = trial.Weapon;
             Assert.IsFalse(gun.Equipped);
+            SetFixedLoad(trial);
             trial.Deploy();
         }
 
@@ -118,7 +119,7 @@ namespace Polaris.Tests
             Assert.IsTrue(trial.DropReserve(2));
             Assert.IsFalse(trial.PickUpReserve(4));
             Assert.IsFalse(trial.PickUpReserve(-1));
-            trial.explorer.PlaceAt(trial.returnBeacon);
+            trial.explorer.PlaceAt(trial.transports[0].entry);
             Assert.IsFalse(trial.PickUpReserve(1));
             Assert.IsTrue(trial.DropReserve(5));
             Assert.AreEqual(16, gun.Reserve);
@@ -128,7 +129,7 @@ namespace Polaris.Tests
             Assert.AreEqual(19, gun.Reserve);
             trial.Interact();
             Assert.AreEqual(19, gun.Reserve);
-            trial.explorer.PlaceAt(trial.returnBeacon);
+            trial.explorer.PlaceAt(trial.transports[0].entry);
             trial.Interact();
             Assert.AreEqual(24, gun.Reserve);
             Assert.AreEqual(ExpeditionPhase.InField, trial.Run.Phase);
@@ -294,6 +295,42 @@ namespace Polaris.Tests
             }
         }
 
+        [UnityTest]
+        public IEnumerator TimerSurroundsReticleAndFollowsActiveProgress()
+        {
+            var ui = trial.display.GetComponent<UIDocument>().rootVisualElement;
+            var ring = ui.Q("reload-ring");
+            void Expect(bool visible)
+            {
+                trial.display.Render(trial);
+                Assert.AreEqual(visible ? DisplayStyle.Flex : DisplayStyle.None, ring.style.display.value);
+            }
+
+            Expect(false);
+            Fire();
+            Reload();
+            Expect(true);
+            Assert.Zero(gun.ReloadProgress);
+            gun.Advance(gun.ReloadRemaining * 0.5f, false, false, false);
+            Assert.AreEqual(0.5f, gun.ReloadProgress, 0.001f);
+            trial.SetInventoryOpen(true);
+            Expect(false);
+            trial.SetInventoryOpen(false);
+            trial.SetPaused(true);
+            Expect(false);
+            trial.SetPaused(false);
+            Expect(true);
+            Assert.AreEqual(0.5f, gun.ReloadProgress, 0.001f);
+            yield return null;
+            yield return null;
+            var center = ui.Q<Label>("reticle").worldBound;
+            Assert.Greater(ring.worldBound.width, center.width);
+            Assert.AreEqual(ring.worldBound.width, ring.worldBound.height, 1f);
+            Assert.Less(Vector2.Distance(ring.worldBound.center, center.center), 1.5f);
+            WaitForReload();
+            Expect(false);
+        }
+
         [Test]
         public void PackPauseAndExtractionSuspendWeaponAndNextDeploymentReissuesAmmo()
         {
@@ -312,8 +349,7 @@ namespace Polaris.Tests
             Assert.AreEqual(7, gun.Loaded);
             Assert.AreEqual(remaining, gun.ReloadRemaining);
             trial.SetPaused(false);
-            trial.explorer.PlaceAt(trial.returnBeacon);
-            trial.Interact();
+            VehicleTests.ReturnToCamp(trial);
             Assert.AreEqual(ExpeditionPhase.Extracted, trial.Run.Phase);
             Fire();
             Assert.IsFalse(gun.Equipped);

@@ -13,18 +13,34 @@ MonoBehaviour:
   m_Name: FieldTrialRules
   m_EditorClassIdentifier: Polaris.Runtime::Polaris.FieldRules
   startingHealth: 100
+  mageMaxMana: 100
+  manaPerRestSecond: 4
+  startingHealthTonics: 3
+  tonicHealth: 40
+  startingManaTonics: 3
+  tonicMassKg: 0.1
+  tonicMana: 40
+  tonicResetSeconds: 30
   issuedCarbine: {fileID: 5859678270913614497, guid: 0628ec66003a89f4e929f5e112127361, type: 3}
   testCreature: {fileID: 1232021778152163909, guid: 1d5683ac78de4b94fafe8e2798cb077d, type: 3}
+  listener: {fileID: 6060622530187534975, guid: 86516ccca5434b44f8afe025b857002b, type: 3}
+  listenerHabitat: {x: 23.5, y: 0.24512823, z: 17}
+  sprintStep: {fileID: 8300000, guid: ba1f5daf08690c541a9186d9b93433f6, type: 3}
   fieldNavigation: {fileID: 23800000, guid: 7acea2e56de29fc469f2567079328b5a, type: 2}
   creatureSpawn: {x: 6.2, y: 0, z: 5.2}
+  outerHabitats:
+  - {x: -21, y: 0, z: 12}
+  - {x: 17, y: 0.84039956, z: -26}
+  territoryRadius: 15
   sampleBaseValue: 120
   stationSampleMassKg: 0.8
   creatureSampleMassKg: 0.6
   creatureSampleBaseValue: 180
   packSlots: 2
-  baseCarryLimitKg: 2
+  fighterCarryLimitKg: 5
+  mageCarryLimitKg: 4
   kgPerPackSlot: 1.5
-  packUpgradeCosts: 78000000f0000000
+  packUpgradeCosts: 78000000f0000000i
   additionalSamples:
   - id: west-soil
     label: Soil core
@@ -36,6 +52,26 @@ MonoBehaviour:
     massKg: 2.1
     baseValue: 150
     position: {x: 4.8, y: 0.28, z: 12.2}
+  - id: outer-0
+    label: Pine resin
+    massKg: 0.7
+    baseValue: 140
+    position: {x: -20, y: 2.2572646, z: 17}
+  - id: outer-1
+    label: Summit shale
+    massKg: 1.7
+    baseValue: 200
+    position: {x: 21, y: 1.6538054, z: 19}
+  - id: outer-2
+    label: Lichen crust
+    massKg: 0.5
+    baseValue: 130
+    position: {x: -19, y: 3.08, z: -21}
+  - id: outer-3
+    label: Glacial gravel
+    massKg: 1.3
+    baseValue: 170
+    position: {x: 13, y: 1.6250461, z: -24}
   hazardDamage: 20
   integrityLossPerDamage: 1
   hazardInterval: 1.2

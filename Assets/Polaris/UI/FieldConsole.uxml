@@ -2,51 +2,176 @@
     <Style src="FieldConsole.uss" />
     <ui:VisualElement name="screen" picking-mode="Ignore">
         <ui:VisualElement name="hud" picking-mode="Ignore">
-            <ui:VisualElement class="instrument" picking-mode="Ignore">
-                <ui:Label text="POLARIS   /   EXPEDITION" class="eyebrow" />
-                <ui:Label name="objective" />
-                <ui:Label name="vitals" />
-                <ui:Label name="carry-weight" />
-                <ui:Label text="[Tab]  Field pack" class="shortcut" />
-            </ui:VisualElement>
-            <ui:Label name="reticle" text="+" />
+            <ui:VisualElement name="reload-ring" picking-mode="Ignore" />
+            <ui:Label name="reticle" text="+" picking-mode="Ignore" />
             <ui:Label name="creature-hit" />
             <ui:Label name="notice" />
+            <ui:VisualElement name="quick-slot" picking-mode="Ignore">
+                <ui:Label name="quick-key" text="1" />
+                <ui:VisualElement>
+                    <ui:Label text="LAST SPELL" class="eyebrow" />
+                    <ui:Label name="quick-spell" />
+                    <ui:Label name="quick-state" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+            <ui:VisualElement name="field-corner" picking-mode="Ignore">
+                <ui:VisualElement name="condition-icons" picking-mode="Ignore" />
+                <ui:VisualElement name="fatigue-panel" picking-mode="Ignore">
+                    <ui:VisualElement name="fatigue-heading">
+                        <ui:Label name="fatigue" text="FATIGUE" />
+                        <ui:Label name="fatigue-percent" />
+                    </ui:VisualElement>
+                    <ui:VisualElement name="fatigue-track">
+                        <ui:VisualElement name="fatigue-fill" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+            </ui:VisualElement>
             <ui:VisualElement name="weapon-hud" picking-mode="Ignore">
                 <ui:Label text="FIELD CARBINE" class="eyebrow" />
                 <ui:Label name="ammo-count" />
                 <ui:Label name="weapon-state" />
             </ui:VisualElement>
         </ui:VisualElement>
+        <ui:VisualElement name="spell-overlay">
+            <ui:Label class="eyebrow" text="POLARIS    /    SPELL COMPOSITION" />
+            <ui:Label name="spell-path" />
+            <ui:VisualElement name="spell-dial" />
+            <ui:Label name="spell-detail" />
+            <ui:Label name="spell-mana" class="mana-label" />
+            <ui:Label class="spell-help" text="Click a sector or press 1–3     •     Scroll and Enter to select" />
+            <ui:Label class="spell-help" text="Right click to go back     •     Q or Esc to cancel     •     The field stays active" />
+        </ui:VisualElement>
+        <ui:VisualElement name="atlas" class="instrument" picking-mode="Ignore">
+            <ui:Label text="SURVEY BASIN    /    NORTH UP" class="eyebrow" />
+            <ui:VisualElement name="map-surface" />
+            <ui:Label name="map-status" />
+            <ui:Label name="carry-weight" />
+            <ui:Label text="N E S W   Transport    •    +   Sample    •    T   Survey" class="map-key" />
+            <ui:Label text="Amber   Exposure    •    Tan   Roads and trails" class="map-key" />
+        </ui:VisualElement>
         <ui:VisualElement name="pack">
-            <ui:Label text="CAMP POLARIS   /   EQUIPMENT" class="eyebrow" />
+            <ui:Label name="field-role" class="eyebrow" />
             <ui:Label text="Field pack" class="pack-title" />
             <ui:Label name="pack-load" />
-            <ui:Label name="pack-breakdown" />
-            <ui:VisualElement class="ammo-row">
-                <ui:Label name="reserve-total" />
-                <ui:SliderInt name="drop-count" low-value="1" high-value="24" value="1" />
-                <ui:Button name="drop-ammo" />
-            </ui:VisualElement>
-            <ui:VisualElement class="ammo-row" name="ground-ammo">
-                <ui:Label name="ground-total" />
-                <ui:SliderInt name="take-count" low-value="1" high-value="24" value="1" />
-                <ui:Button name="take-ammo" />
-            </ui:VisualElement>
-            <ui:ScrollView name="pack-items" mode="Vertical" />
-            <ui:Button name="close-pack" text="Close pack   [Tab]" />
+            <ui:ScrollView name="pack-scroll" mode="Vertical">
+                <ui:Label name="objective" />
+                <ui:Label name="bearing" class="shortcut" />
+                <ui:Label name="flashlight" class="shortcut" />
+                <ui:Label name="pack-health" />
+                <ui:Label name="pack-fatigue" class="fatigue-label" />
+                <ui:VisualElement name="condition-details" />
+                <ui:VisualElement name="mana-panel">
+                    <ui:Label name="pack-mana" class="mana-label" />
+                    <ui:VisualElement name="mana-track">
+                        <ui:VisualElement name="mana-fill" />
+                    </ui:VisualElement>
+                    <ui:Label name="spell-status" />
+                </ui:VisualElement>
+                <ui:VisualElement name="health-tonic-row">
+                    <ui:VisualElement name="health-tonic-actions">
+                        <ui:Label name="health-tonic-count" />
+                        <ui:Button name="use-health-tonic" />
+                    </ui:VisualElement>
+                    <ui:Label name="health-tonic-detail" />
+                    <ui:VisualElement class="tonic-transfer" name="health-tonic-drop-row">
+                        <ui:Label text="Pack" />
+                        <ui:SliderInt name="health-tonic-drop-count" low-value="1" high-value="3" value="1" />
+                        <ui:Button name="health-tonic-drop" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="tonic-transfer" name="health-tonic-take-row">
+                        <ui:Label name="health-tonic-ground" />
+                        <ui:SliderInt name="health-tonic-take-count" low-value="1" high-value="3" value="1" />
+                        <ui:Button name="health-tonic-take" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+                <ui:VisualElement name="tonic-row">
+                    <ui:VisualElement name="tonic-actions">
+                        <ui:Label name="tonic-count" />
+                        <ui:Button name="use-tonic" />
+                    </ui:VisualElement>
+                    <ui:Label name="tonic-detail" />
+                    <ui:VisualElement class="tonic-transfer" name="tonic-drop-row">
+                        <ui:Label text="Pack" />
+                        <ui:SliderInt name="tonic-drop-count" low-value="1" high-value="3" value="1" />
+                        <ui:Button name="tonic-drop" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="tonic-transfer" name="tonic-take-row">
+                        <ui:Label name="tonic-ground" />
+                        <ui:SliderInt name="tonic-take-count" low-value="1" high-value="3" value="1" />
+                        <ui:Button name="tonic-take" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+                <ui:Label name="pack-breakdown" />
+                <ui:VisualElement class="ammo-row">
+                    <ui:Label name="reserve-total" />
+                    <ui:SliderInt name="drop-count" low-value="1" high-value="24" value="1" />
+                    <ui:Button name="drop-ammo" />
+                </ui:VisualElement>
+                <ui:VisualElement class="ammo-row" name="ground-ammo">
+                    <ui:Label name="ground-total" />
+                    <ui:SliderInt name="take-count" low-value="1" high-value="24" value="1" />
+                    <ui:Button name="take-ammo" />
+                </ui:VisualElement>
+                <ui:VisualElement name="pack-items" />
+            </ui:ScrollView>
+            <ui:Button name="close-pack" text="Close pack   [Esc]" />
         </ui:VisualElement>
-        <ui:VisualElement name="panel">
-            <ui:Label name="kicker" class="eyebrow" />
-            <ui:Label name="heading" />
-            <ui:Label name="description" />
-            <ui:Label name="camp-research" />
-            <ui:VisualElement name="camp-pack">
-                <ui:Label name="camp-pack-status" />
-                <ui:Button name="upgrade-pack" focusable="false" />
+        <ui:VisualElement name="ride" class="instrument">
+            <ui:Label name="route" class="eyebrow" />
+            <ui:Label name="ride-status" />
+            <ui:Label name="seat-fatigue" class="fatigue-label" />
+            <ui:Label name="seat-mana" class="mana-label" />
+            <ui:VisualElement name="ride-actions">
+                <ui:Button name="depart" />
+                <ui:Button name="leave" text="Get out   [E]" />
             </ui:VisualElement>
-            <ui:Label name="report" />
-            <ui:Button name="action" />
         </ui:VisualElement>
+        <ui:VisualElement name="fade" picking-mode="Ignore" />
+        <ui:ScrollView name="panel" mode="Vertical">
+            <ui:VisualElement name="camp-columns">
+                <ui:VisualElement name="brief">
+                    <ui:Label name="kicker" class="eyebrow" />
+                    <ui:Label name="heading" />
+                    <ui:Label name="description" />
+                    <ui:VisualElement name="time-plan">
+                        <ui:Label class="eyebrow" text="NEXT EXPEDITION   /   TIME OF DAY" />
+                        <ui:VisualElement name="time-choice">
+                            <ui:Button name="day" text="[3]  Day" focusable="false" />
+                            <ui:Button name="night" text="[4]  Night" focusable="false" />
+                        </ui:VisualElement>
+                        <ui:Label name="time-detail" />
+                    </ui:VisualElement>
+                    <ui:VisualElement name="camp-pack">
+                        <ui:Label name="camp-research" />
+                        <ui:Label name="camp-pack-status" />
+                        <ui:Button name="upgrade-pack" focusable="false" />
+                    </ui:VisualElement>
+                    <ui:Label name="report" />
+                </ui:VisualElement>
+                <ui:VisualElement name="departure">
+                    <ui:VisualElement name="loadout">
+                        <ui:Label text="NEXT EXPEDITION   /   CARRY LIMIT" class="eyebrow" name="role-heading" />
+                        <ui:VisualElement name="role-choice">
+                            <ui:Button name="fighter" focusable="false" />
+                            <ui:Button name="mage" focusable="false" />
+                        </ui:VisualElement>
+                        <ui:Label name="fixed-load" />
+                        <ui:VisualElement name="loadout-quantities" />
+                        <ui:VisualElement name="loadout-storage">
+                            <ui:Label name="loadout-save-status" />
+                            <ui:Button name="retry-loadout" text="Retry" focusable="false" />
+                            <ui:Button name="reset-loadout" text="Restore defaults" focusable="false" />
+                        </ui:VisualElement>
+                        <ui:Label name="departure-weight" />
+                        <ui:VisualElement name="departure-track">
+                            <ui:VisualElement name="departure-fill" />
+                        </ui:VisualElement>
+                        <ui:Label name="departure-room" />
+                        <ui:Label name="departure-movement" />
+                    </ui:VisualElement>
+                    <ui:Button name="action" focusable="false" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:ScrollView>
     </ui:VisualElement>
 </ui:UXML>

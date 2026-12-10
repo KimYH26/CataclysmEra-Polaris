@@ -1,6 +1,39 @@
 #screen { flex-grow: 1; justify-content: center; padding-left: 7%; color: rgb(232, 241, 230); }
 #panel, .instrument { background-color: rgba(14, 32, 39, 0.96); border-left-width: 4px; border-left-color: rgb(148, 225, 190); }
-#panel { width: 510px; max-width: 90%; padding: 30px; }
+#panel { width: 940px; max-width: 92%; max-height: 92%; padding: 26px; }
+#camp-columns { flex-direction: row; }
+#brief { flex-grow: 1; flex-basis: 0; min-width: 0; }
+#departure { width: 435px; margin-left: 26px; padding-left: 26px; border-left-width: 1px; border-left-color: rgb(61, 89, 93); }
+#panel.compact #camp-columns, #panel.paused #camp-columns { flex-direction: column; }
+#panel.compact #brief, #panel.paused #brief { flex-basis: auto; }
+#panel.compact #departure, #panel.paused #departure { width: auto; margin-left: 0; padding-left: 0; border-left-width: 0; }
+#panel.compact #departure { margin-top: 18px; }
+#panel.paused { width: 510px; }
+#fixed-load { margin: 17px 0 9px 0; color: rgb(187, 211, 208); font-size: 15px; white-space: normal; }
+.supply-row { flex-direction: row; align-items: center; margin-top: 5px; padding: 7px 9px; background-color: rgb(24, 47, 55); }
+.supply-name { flex-grow: 1; flex-basis: 0; min-width: 0; font-size: 15px; -unity-font-style: bold; }
+.supply-mass { width: 86px; -unity-text-align: middle-right; color: rgb(192, 217, 212); font-size: 14px; }
+.supply-row Button { width: 30px; height: 30px; margin: 0; padding: 0; background-color: rgb(46, 80, 84); color: white; font-size: 18px; }
+.supply-row Button:hover { background-color: rgb(67, 106, 108); }
+.supply-row Button:disabled { opacity: 0.45; }
+.supply-row IntegerField { width: 57px; margin: 0 5px; }
+.supply-row IntegerField .unity-base-text-field__input { min-height: 30px; -unity-text-align: middle-center; font-size: 16px; color: white; background-color: rgb(12, 28, 35); }
+#supply-health .supply-name { color: rgb(255, 184, 159); }
+#supply-mana .supply-name { color: rgb(154, 210, 255); }
+#loadout-storage { flex-direction: row; align-items: center; margin-top: 9px; }
+#loadout-save-status { flex-grow: 1; flex-basis: 0; min-width: 0; white-space: normal; color: rgb(156, 213, 190); font-size: 13px; }
+#loadout-save-status.warning { color: rgb(255, 198, 122); }
+#reset-loadout, #retry-loadout { margin: 0 0 0 6px; padding: 4px 9px; background-color: rgb(38, 67, 71); color: rgb(213, 229, 225); font-size: 13px; }
+#reset-loadout:hover, #retry-loadout:hover { background-color: rgb(50, 86, 87); }
+#retry-loadout { display: none; }
+#departure-weight { margin-top: 15px; font-size: 21px; -unity-font-style: bold; }
+#departure-track { height: 7px; margin: 8px 2px 4px 2px; background-color: rgb(59, 83, 87); }
+#departure-fill { height: 100%; background-color: rgb(147, 224, 190); }
+#departure-room { font-size: 15px; color: rgb(147, 224, 190); white-space: normal; }
+#departure-movement { font-size: 14px; color: rgb(187, 211, 208); white-space: normal; }
+#departure-fill.heavy { background-color: rgb(255, 198, 122); }
+#departure-fill.over { background-color: rgb(255, 141, 117); }
+#departure-room.over { color: rgb(255, 164, 144); }
 .eyebrow { color: rgb(147, 224, 190); font-size: 13px; -unity-font-style: bold; letter-spacing: 2px; }
 #heading { font-size: 38px; -unity-font-style: bold; margin-top: 12px; margin-bottom: 10px; }
 #description { font-size: 19px; white-space: normal; }
@@ -9,23 +42,112 @@
 #upgrade-pack { align-self: flex-start; margin: 8px 0 0 0; padding: 6px 12px; background-color: rgb(38, 67, 71); color: rgb(232, 241, 230); font-size: 15px; }
 #upgrade-pack:hover { background-color: rgb(50, 86, 87); }
 #upgrade-pack:disabled { background-color: rgb(35, 50, 56); color: rgb(160, 177, 179); }
+#role-heading { font-size: 12px; }
+#time-plan { margin-top: 18px; }
+#time-detail { margin-top: 6px; font-size: 14px; color: rgb(195, 216, 210); white-space: normal; }
+#role-choice, #time-choice { flex-direction: row; margin-top: 6px; }
+#role-choice Button, #time-choice Button { flex-grow: 1; flex-basis: 0; margin: 0; padding: 8px 4px; font-size: 15px; color: rgb(210, 228, 223); background-color: rgb(38, 67, 71); }
+#role-choice #mage, #time-choice #night { margin-left: 8px; }
+#time-choice #day.selected { color: rgb(53, 38, 13); background-color: rgb(244, 208, 132); -unity-font-style: bold; }
+#time-choice #night.selected { color: rgb(15, 30, 56); background-color: rgb(163, 196, 245); -unity-font-style: bold; }
+#role-choice Button.selected { color: rgb(14, 40, 40); background-color: rgb(154, 225, 191); -unity-font-style: bold; }
+#role-choice Button:hover, #time-choice Button:hover { border-color: white; }
 #report { font-size: 14px; color: rgb(177, 203, 206); margin-top: 16px; white-space: normal; }
 #action { align-self: flex-start; margin-top: 22px; margin-left: 0; padding: 8px 19px; background-color: rgb(154, 225, 191); color: rgb(14, 40, 40); -unity-font-style: bold; font-size: 17px; }
 #action:hover { background-color: rgb(196, 245, 216); }
+#action:disabled { background-color: rgb(50, 64, 67); color: rgb(177, 191, 191); }
 #hud { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
+#mana-panel { display: none; margin-top: 10px; padding-top: 4px; border-top-width: 1px; border-top-color: rgb(67, 96, 96); }
+.mana-label { margin-top: 5px; font-size: 14px; color: rgb(138, 205, 255); }
+#mana-track { height: 5px; margin: 4px 2px; background-color: rgb(45, 71, 90); }
+#mana-fill { height: 100%; background-color: rgb(105, 187, 255); }
+#spell-status { margin-top: 3px; color: rgb(154, 225, 191); font-size: 15px; white-space: normal; }
+#tonic-row, #health-tonic-row { display: none; margin: 8px 0 2px 0; padding: 7px 9px; background-color: rgb(22, 47, 63); border-left-width: 3px; border-left-color: rgb(116, 192, 249); }
+#tonic-actions, #health-tonic-actions { flex-direction: row; align-items: center; justify-content: space-between; }
+#tonic-count, #health-tonic-count { font-size: 15px; -unity-font-style: bold; }
+#tonic-detail, #health-tonic-detail { margin-top: 3px; font-size: 13px; color: rgb(185, 218, 239); white-space: normal; }
+#use-tonic, #use-health-tonic { margin: 0; padding: 5px 12px; background-color: rgb(148, 208, 255); color: rgb(14, 32, 39); -unity-font-style: bold; }
+#use-tonic:hover, #use-health-tonic:hover { background-color: rgb(199, 232, 255); }
+#use-tonic:disabled, #use-health-tonic:disabled { background-color: rgb(42, 65, 79); color: rgb(177, 202, 217); }
+#pack-health { margin-top: 10px; color: rgb(255, 184, 159); font-size: 14px; }
+#health-tonic-row { background-color: rgb(57, 40, 39); border-left-color: rgb(251, 154, 126); }
+#health-tonic-detail { color: rgb(250, 209, 199); }
+#use-health-tonic { background-color: rgb(255, 177, 150); }
+#use-health-tonic:hover { background-color: rgb(255, 207, 188); }
+.tonic-transfer { flex-direction: row; align-items: center; margin-top: 5px; min-height: 30px; }
+.tonic-transfer > Label { width: 79px; font-size: 13px; color: rgb(220, 230, 225); }
+.tonic-transfer SliderInt { flex-grow: 1; min-width: 35px; margin: 0 8px 0 0; }
+.tonic-transfer .unity-base-slider__tracker { background-color: rgb(115, 144, 149); }
+.tonic-transfer .unity-base-slider__dragger { background-color: rgb(170, 235, 205); }
+.tonic-transfer Button { width: 139px; margin: 0; padding: 5px 2px; font-size: 14px; background-color: rgb(38, 67, 71); color: rgb(232, 241, 230); }
+.tonic-transfer Button:hover { background-color: rgb(50, 86, 87); }
+.tonic-transfer Button:disabled { color: rgb(198, 183, 155); background-color: rgb(35, 50, 56); }
+#spell-mana { margin-bottom: 12px; font-size: 16px; -unity-font-style: bold; }
+#spell-status.shortage, #spell-mana.shortage { color: rgb(255, 198, 122); }
+#field-corner { position: absolute; bottom: 20px; left: 24px; width: 282px; }
+#quick-slot { display: none; position: absolute; right: 24px; bottom: 124px; width: 240px; flex-direction: row; align-items: center; padding: 9px 16px 9px 12px; background-color: rgba(14, 32, 39, 0.96); border-left-width: 3px; }
+#quick-slot > VisualElement { min-width: 0; flex-shrink: 1; }
+#quick-spell, #quick-state { white-space: normal; }
+#quick-key { width: 34px; height: 34px; margin-right: 12px; border-radius: 5px; -unity-text-align: middle-center; -unity-font-style: bold; font-size: 19px; color: rgb(14, 32, 39); }
+#quick-spell { font-size: 17px; -unity-font-style: bold; margin-top: 1px; }
+#quick-state { font-size: 14px; color: rgb(189, 211, 217); }
+#quick-state.shortage { color: rgb(255, 198, 122); }
+#spell-overlay { display: none; position: absolute; left: 0; right: 0; top: 0; bottom: 0; align-items: center; justify-content: center; background-color: rgba(5, 18, 25, 0.84); }
+#spell-path { margin-top: 7px; font-size: 22px; -unity-font-style: bold; }
+#spell-dial { margin: 15px 0; flex-shrink: 0; }
+#spell-dial Label { position: absolute; margin: 0; padding: 0; translate: -50% -50%; -unity-text-align: middle-center; -unity-font-style: bold; }
+#spell-detail { font-size: 17px; -unity-font-style: bold; }
+.spell-help { font-size: 14px; color: rgb(185, 209, 211); margin-top: 3px; }
+#atlas { display: none; left: 4%; top: 10%; padding: 16px; }
+#map-surface { margin: 12px 0 8px 0; background-color: rgb(32, 53, 54); }
+#map-status { font-size: 15px; margin-bottom: 4px; }
+.map-key { font-size: 13px; color: rgb(195, 216, 210); }
+.pin { position: absolute; translate: -50% -50%; margin: 0; padding: 0; width: 19px; height: 19px; border-radius: 10px; -unity-text-align: middle-center; -unity-font-style: bold; font-size: 14px; background-color: rgb(17, 40, 42); color: rgb(255, 255, 255); }
+.pin.transport { background-color: rgb(137, 242, 182); color: rgb(12, 46, 39); width: 23px; height: 23px; border-radius: 4px; }
+.pin.specimen { color: rgb(116, 218, 255); font-size: 18px; }
+.pin.station { color: rgb(251, 211, 125); }
+.pin.you { background-color: white; color: rgb(12, 38, 45); font-size: 18px; }
+#ride { display: none; top: auto; bottom: 9%; left: 50%; translate: -50% 0; min-width: 360px; padding: 18px 24px; }
+#ride-status { font-size: 19px; margin-top: 7px; }
+#ride-actions { flex-direction: row; }
+#ride-actions Button { padding: 8px 15px; margin: 12px 10px 0 0; font-size: 16px; }
+#depart { background-color: rgb(154, 225, 191); color: rgb(14, 40, 40); -unity-font-style: bold; }
+#leave { background-color: rgb(38, 67, 71); color: rgb(232, 241, 230); }
+#ride-actions Button:hover { border-color: white; }
+#fade { display: none; position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: black; }
 .instrument { position: absolute; left: 24px; top: 20px; padding: 13px 18px; }
-#objective { font-size: 21px; margin-top: 4px; }
-#vitals { color: rgb(175, 201, 201); font-size: 14px; margin-top: 5px; }
+#objective { font-size: 16px; margin-top: 10px; white-space: normal; }
 #carry-weight { color: rgb(195, 216, 210); font-size: 15px; margin-top: 4px; }
 #carry-weight.heavy, #pack-load.heavy { color: rgb(255, 204, 135); }
-#reticle { position: absolute; left: 50%; top: 50%; translate: -50% -50%; color: white; font-size: 20px; -unity-text-outline-width: 1px; -unity-text-outline-color: rgb(18, 40, 46); }
-#notice { position: absolute; align-self: center; bottom: 13%; font-size: 19px; padding: 8px 16px; background-color: rgba(15, 35, 40, 0.93); }
+.fatigue-label { margin-top: 5px; font-size: 14px; color: rgb(195, 216, 210); white-space: normal; }
+.fatigue-label.tired { color: rgb(255, 204, 135); }
+#fatigue-panel { padding: 10px 14px 13px; background-color: rgba(14, 32, 39, 0.94); border-left-width: 3px; border-left-color: rgb(147, 224, 190); color: rgb(147, 224, 190); }
+#fatigue-heading { flex-direction: row; align-items: center; justify-content: space-between; -unity-font-style: bold; }
+#fatigue { font-size: 13px; letter-spacing: 2px; margin: 0; padding: 0; }
+#condition-icons { flex-direction: row; }
+.condition-icon { width: 34px; height: 34px; flex-shrink: 0; margin-right: 6px; background-color: rgba(10, 24, 31, 0.95); border-radius: 7px; }
+#condition-icons .condition-icon { margin-bottom: 7px; }
+.condition-row { flex-direction: row; align-items: center; margin-top: 6px; }
+.condition-row Label { flex-shrink: 1; white-space: normal; font-size: 14px; }
+#fatigue-percent { font-size: 16px; margin: 0; padding: 0; }
+#fatigue-track { height: 10px; margin-top: 7px; background-color: rgb(59, 83, 87); border-radius: 3px; overflow: hidden; }
+#fatigue-fill { width: 0; height: 100%; background-color: rgb(147, 224, 190); }
+#fatigue-panel.tired { border-left-color: rgb(255, 188, 106); color: rgb(255, 204, 135); }
+#fatigue-panel.tired #fatigue-fill { background-color: rgb(255, 188, 106); }
+#reload-ring, #reticle { position: absolute; left: 50%; top: 50%; translate: -50% -50%; margin: 0; padding: 0; }
+#reload-ring { display: none; width: 52px; height: 52px; }
+#reticle { color: white; font-size: 20px; -unity-text-outline-width: 1px; -unity-text-outline-color: rgb(18, 40, 46); }
+#notice { position: absolute; align-self: center; bottom: 13%; max-width: 44%; white-space: normal; -unity-text-align: middle-center; font-size: 19px; padding: 8px 16px; background-color: rgba(15, 35, 40, 0.93); }
 .shortcut { color: rgb(147, 224, 190); font-size: 13px; margin-top: 6px; }
-#pack { position: absolute; right: 3%; top: 15%; width: 405px; max-width: 62%; max-height: 74%; padding: 22px; background-color: rgba(14, 32, 39, 0.97); border-left-width: 4px; border-left-color: rgb(148, 225, 190); display: none; }
+#flashlight.lit { color: rgb(255, 218, 143); -unity-font-style: bold; }
+#pack { position: absolute; right: 3%; top: 5%; width: 405px; max-width: 62%; max-height: 90%; padding: 22px; background-color: rgba(14, 32, 39, 0.97); border-left-width: 4px; border-left-color: rgb(148, 225, 190); display: none; }
 .pack-title { margin-top: 5px; font-size: 30px; -unity-font-style: bold; }
 #pack-load { color: rgb(177, 203, 206); font-size: 15px; white-space: normal; }
 #pack-breakdown { color: rgb(195, 216, 210); font-size: 14px; margin-top: 6px; margin-bottom: 12px; white-space: normal; }
-#pack-items { flex-shrink: 1; min-height: 55px; }
+#pack-scroll { flex-shrink: 1; }
+#pack.solo { right: 50%; translate: 50% 0; max-width: 92%; }
+#pack .shortcut { white-space: normal; }
+#pack-items { min-height: 36px; }
 .ammo-row { flex-direction: row; align-items: center; min-height: 38px; margin-bottom: 4px; }
 #reserve-total, #ground-total { width: 84px; font-size: 14px; color: rgb(195, 216, 210); }
 #ground-total { color: rgb(255, 204, 135); }
