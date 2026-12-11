@@ -1,6 +1,8 @@
 #screen { flex-grow: 1; justify-content: center; padding-left: 7%; color: rgb(232, 241, 230); }
 #panel, .instrument { background-color: rgba(14, 32, 39, 0.96); border-left-width: 4px; border-left-color: rgb(148, 225, 190); }
 #panel { width: 940px; max-width: 92%; max-height: 92%; padding: 26px; }
+#screen.setup-open { padding-left: 0; background-color: rgba(5, 16, 21, 0.57); }
+#screen.setup-open #panel { align-self: center; background-color: rgb(14, 32, 39); }
 #camp-columns { flex-direction: row; }
 #room { margin-top: 12px; padding: 10px; background-color: rgb(24, 47, 55); }
 #join-row, #room-mode { flex-direction: row; align-items: center; margin-top: 4px; }
@@ -12,6 +14,10 @@
 #room Button { padding: 6px 12px; background-color: rgb(38, 77, 79); color: white; font-size: 15px; }
 #room Button:hover { background-color: rgb(54, 106, 101); }
 #room-status { white-space: normal; margin-top: 4px; font-size: 14px; color: rgb(197, 222, 215); }
+.team-radio { display: none; color: rgb(156, 230, 204); font-size: 14px; -unity-font-style: bold; }
+.team-radio.transmitting { color: rgb(255, 206, 112); }
+#room-radio { margin-top: 6px; white-space: normal; }
+#field-radio { position: absolute; left: 20px; top: 18px; padding: 6px 11px; background-color: rgba(13, 32, 38, 0.89); border-left-width: 3px; border-left-color: rgb(107, 211, 177); }
 #leave-room { align-self: flex-start; margin-top: 6px; }
 #brief { flex-grow: 1; flex-basis: 0; min-width: 0; }
 #departure { width: 435px; margin-left: 26px; padding-left: 26px; border-left-width: 1px; border-left-color: rgb(61, 89, 93); }
@@ -20,7 +26,17 @@
 #panel.compact #departure, #panel.paused #departure { width: auto; margin-left: 0; padding-left: 0; border-left-width: 0; }
 #panel.compact #departure { margin-top: 18px; }
 #panel.paused { width: 510px; }
-#fixed-load { margin: 17px 0 9px 0; color: rgb(187, 211, 208); font-size: 15px; white-space: normal; }
+.item-line, #gear-choice { flex-direction: row; align-items: center; }
+.item-icon { width: 32px; height: 32px; flex-shrink: 0; margin-right: 7px; background-color: rgb(17, 32, 42); border-radius: 5px; }
+.item-icon.gear-icon { width: 56px; height: 34px; }
+#gear-choice .gear-icon { margin-right: 4px; }
+.gear-heading { margin-top: 12px; margin-bottom: 4px; }
+#gear-choice Button { flex-direction: row; align-items: center; justify-content: center; flex-grow: 1; flex-basis: 0; min-width: 0; padding: 5px 2px; color: rgb(216, 234, 231); background-color: rgb(24, 47, 55); border-width: 1px; border-color: rgb(62, 94, 99); }
+#gear-choice Button:hover { background-color: rgb(43, 75, 83); }
+#gear-choice Button.selected { background-color: rgb(147, 224, 190); color: rgb(14, 32, 39); border-color: rgb(185, 250, 216); }
+#gear-choice Label { font-size: 14px; -unity-font-style: bold; }
+#fixed-load { margin: 6px 0 9px 0; color: rgb(187, 211, 208); font-size: 14px; white-space: normal; }
+#tonic-count, #health-tonic-count { flex-grow: 1; flex-shrink: 1; white-space: normal; }
 .supply-row { flex-direction: row; align-items: center; margin-top: 5px; padding: 7px 9px; background-color: rgb(24, 47, 55); }
 .supply-name { flex-grow: 1; flex-basis: 0; min-width: 0; font-size: 15px; -unity-font-style: bold; }
 .supply-mass { width: 86px; -unity-text-align: middle-right; color: rgb(192, 217, 212); font-size: 14px; }
@@ -50,9 +66,11 @@
 #description { font-size: 19px; white-space: normal; }
 #camp-research { font-size: 20px; -unity-font-style: bold; color: rgb(154, 225, 191); margin-top: 14px; }
 #camp-pack-status { color: rgb(195, 216, 210); margin-top: 4px; font-size: 15px; white-space: normal; }
-#upgrade-pack { align-self: flex-start; margin: 8px 0 0 0; padding: 6px 12px; background-color: rgb(38, 67, 71); color: rgb(232, 241, 230); font-size: 15px; }
-#upgrade-pack:hover { background-color: rgb(50, 86, 87); }
-#upgrade-pack:disabled { background-color: rgb(35, 50, 56); color: rgb(160, 177, 179); }
+#upgrade-pack, #buy-case { align-self: flex-start; margin: 8px 0 0 0; padding: 6px 12px; background-color: rgb(38, 67, 71); color: rgb(232, 241, 230); font-size: 15px; }
+#upgrade-pack:hover, #buy-case:hover { background-color: rgb(50, 86, 87); }
+#upgrade-pack:disabled, #buy-case:disabled { background-color: rgb(35, 50, 56); color: rgb(160, 177, 179); }
+#buy-case.owned:disabled { color: rgb(139, 226, 191); }
+#case-detail { margin-top: 4px; font-size: 14px; color: rgb(195, 216, 210); white-space: normal; }
 #role-heading { font-size: 12px; }
 #time-plan { margin-top: 18px; }
 #time-detail { margin-top: 6px; font-size: 14px; color: rgb(195, 216, 210); white-space: normal; }
@@ -66,6 +84,18 @@
 #report { font-size: 14px; color: rgb(177, 203, 206); margin-top: 16px; white-space: normal; }
 #action { align-self: flex-start; margin-top: 22px; margin-left: 0; padding: 8px 19px; background-color: rgb(154, 225, 191); color: rgb(14, 40, 40); -unity-font-style: bold; font-size: 17px; }
 #action:hover { background-color: rgb(196, 245, 216); }
+#close-setup { align-self: flex-start; margin: 12px 0 0 0; padding: 8px 11px; font-size: 15px; color: rgb(255, 211, 134); background-color: rgb(37, 55, 60); white-space: normal; }
+#close-setup:hover { background-color: rgb(62, 82, 85); }
+#hall-setup { color: rgb(147, 245, 190); margin-top: 4px; margin-bottom: 4px; font-size: 19px; -unity-font-style: bold; white-space: normal; }
+#close-setup:disabled { color: rgb(136, 152, 153); }
+#hall { display: none; position: absolute; left: 0; right: 0; top: 0; bottom: 0; align-items: center; justify-content: center; }
+#hall-header, #hall-footer { position: absolute; background-color: rgba(11, 28, 34, 0.92); padding: 10px 18px; max-width: 94%; }
+#hall-header { top: 20px; left: 22px; border-left-width: 4px; border-left-color: rgb(110, 227, 201); }
+#hall-footer { bottom: 22px; align-items: center; }
+#hall-status, #hall-prompt { font-size: 18px; -unity-font-style: bold; white-space: normal; }
+#hall-records, #hall-radio, #hall-keys { font-size: 14px; color: rgb(161, 214, 207); white-space: normal; }
+#hall-dot { font-size: 28px; color: white; -unity-text-outline-width: 2px; -unity-text-outline-color: rgb(14, 28, 37); }
+#hall-feedback { position: absolute; top: 57%; padding: 4px 12px; font-size: 19px; -unity-font-style: bold; color: rgb(255, 214, 126); background-color: rgba(11, 28, 34, 0.92); }
 #action:disabled { background-color: rgb(50, 64, 67); color: rgb(177, 191, 191); }
 #hud { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
 #mana-panel { display: none; margin-top: 10px; padding-top: 4px; border-top-width: 1px; border-top-color: rgb(67, 96, 96); }
@@ -96,7 +126,7 @@
 #spell-mana { margin-bottom: 12px; font-size: 16px; -unity-font-style: bold; }
 #spell-status.shortage, #spell-mana.shortage { color: rgb(255, 198, 122); }
 #field-corner { position: absolute; bottom: 20px; left: 24px; width: 282px; }
-#quick-slot { display: none; position: absolute; right: 24px; bottom: 124px; width: 240px; flex-direction: row; align-items: center; padding: 9px 16px 9px 12px; background-color: rgba(14, 32, 39, 0.96); border-left-width: 3px; }
+#quick-slot { display: none; margin-bottom: 10px; width: 240px; flex-direction: row; align-items: center; padding: 9px 16px 9px 12px; background-color: rgba(14, 32, 39, 0.96); border-left-width: 3px; }
 #quick-slot > VisualElement { min-width: 0; flex-shrink: 1; }
 #quick-spell, #quick-state { white-space: normal; }
 #quick-key { width: 34px; height: 34px; margin-right: 12px; border-radius: 5px; -unity-text-align: middle-center; -unity-font-style: bold; font-size: 19px; color: rgb(14, 32, 39); }
@@ -147,14 +177,17 @@
 #fatigue-panel.tired #fatigue-fill { background-color: rgb(255, 188, 106); }
 #reload-ring, #reticle { position: absolute; left: 50%; top: 50%; translate: -50% -50%; margin: 0; padding: 0; }
 #reload-ring { display: none; width: 52px; height: 52px; }
+#hall-reload { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: 52px; height: 52px; display: none; }
+#hall-kit { color: rgb(255, 217, 148); margin-top: 5px; font-size: 17px; -unity-font-style: bold; }
+#hall-vitals, #hall-hints { color: rgb(198, 225, 221); font-size: 14px; white-space: normal; }
 #reticle { color: white; font-size: 20px; -unity-text-outline-width: 1px; -unity-text-outline-color: rgb(18, 40, 46); }
 #notice { position: absolute; align-self: center; bottom: 13%; max-width: 44%; white-space: normal; -unity-text-align: middle-center; font-size: 19px; padding: 8px 16px; background-color: rgba(15, 35, 40, 0.93); }
 .shortcut { color: rgb(147, 224, 190); font-size: 13px; margin-top: 6px; }
 #flashlight.lit { color: rgb(255, 218, 143); -unity-font-style: bold; }
-#pack { position: absolute; right: 3%; top: 5%; width: 405px; max-width: 62%; max-height: 90%; padding: 22px; background-color: rgba(14, 32, 39, 0.97); border-left-width: 4px; border-left-color: rgb(148, 225, 190); display: none; }
+#pack { position: absolute; right: 3%; top: 5%; width: 462px; max-width: 62%; max-height: 90%; padding: 22px; background-color: rgba(14, 32, 39, 0.97); border-left-width: 4px; border-left-color: rgb(148, 225, 190); display: none; }
 .pack-title { margin-top: 5px; font-size: 30px; -unity-font-style: bold; }
 #pack-load { color: rgb(177, 203, 206); font-size: 15px; white-space: normal; }
-#pack-breakdown { color: rgb(195, 216, 210); font-size: 14px; margin-top: 6px; margin-bottom: 12px; white-space: normal; }
+#pack-breakdown { flex-grow: 1; flex-shrink: 1; color: rgb(195, 216, 210); font-size: 14px; margin-top: 6px; margin-bottom: 12px; white-space: normal; }
 #pack-scroll { flex-shrink: 1; }
 #pack.solo { right: 50%; translate: 50% 0; max-width: 92%; }
 #pack .shortcut { white-space: normal; }
@@ -174,7 +207,38 @@
 .pack-details { color: rgb(187, 211, 208); font-size: 14px; white-space: normal; }
 .drop-item, #close-pack { padding: 5px 12px; background-color: rgb(38, 67, 71); color: rgb(232, 241, 230); }
 #close-pack { align-self: flex-start; margin-top: 14px; }
-#weapon-hud { position: absolute; right: 24px; bottom: 20px; min-width: 172px; padding: 10px 16px; background-color: rgba(14, 32, 39, 0.94); border-right-width: 3px; border-right-color: rgb(148, 225, 190); }
+#gear-corner { position: absolute; right: 24px; bottom: 20px; align-items: flex-end; }
+#weapon-hud { min-width: 172px; padding: 10px 16px; background-color: rgba(14, 32, 39, 0.94); border-right-width: 3px; border-right-color: rgb(148, 225, 190); }
 #ammo-count { font-size: 24px; -unity-font-style: bold; }
 #weapon-state { color: rgb(188, 211, 208); font-size: 14px; }
 #creature-hit { display: none; position: absolute; top: 55%; align-self: center; padding: 4px 10px; background-color: rgba(14, 32, 39, 0.88); color: rgb(255, 222, 160); font-size: 15px; }
+
+#options-overlay, #binding-capture {
+    display: none; position: absolute; left: 0; top: 0; right: 0; bottom: 0;
+    align-items: center; justify-content: center; background-color: rgba(4, 15, 20, 0.88);
+}
+#options-card {
+    width: 92%; max-width: 630px; height: 84%; max-height: 580px;
+    padding: 18px 24px; background-color: rgb(18, 36, 44);
+    border-top-width: 3px; border-top-color: rgb(121, 219, 183);
+    color: rgb(231, 241, 238);
+}
+#options-title { font-size: 28px; -unity-font-style: bold; margin-bottom: 10px; }
+.options-tabs, .options-footer, .binding-row { flex-direction: row; align-items: center; }
+.options-tabs { margin-bottom: 10px; }
+.options-tabs Button { flex-grow: 1; margin: 0 4px 0 0; }
+#options-card Button, #open-options { background-color: rgb(41, 62, 71); color: rgb(236, 243, 241); border-color: rgb(83, 108, 113); }
+#options-card Button:hover, #open-options:hover { background-color: rgb(54, 83, 87); }
+#options-card Button:focus { border-color: rgb(148, 230, 201); }
+#options-card .options-tabs Button.selected, #options-card #options-done { background-color: rgb(43, 98, 86); color: white; }
+#options-graphics .unity-base-popup-field__text { color: rgb(24, 42, 49); }
+#options-card Button, #open-options { min-height: 30px; }
+#options-scroll { flex-grow: 1; min-height: 48px; }
+.binding-row { justify-content: space-between; min-height: 36px; border-bottom-width: 1px; border-bottom-color: rgb(46, 66, 72); }
+.binding-row Button { width: 37%; margin-right: 8px; }
+#options-audio > *, #options-graphics > * { margin: 9px 8px 9px 0; }
+#options-message, #vsync-hint { color: rgb(169, 205, 197); white-space: normal; font-size: 14px; }
+.options-footer { justify-content: space-between; padding-top: 7px; }
+#binding-capture { padding: 26px; background-color: rgba(15, 35, 41, 0.98); }
+#binding-capture Label { white-space: normal; -unity-text-align: middle-center; margin: 6px 0; }
+#capture-title { font-size: 22px; color: rgb(140, 233, 193); }

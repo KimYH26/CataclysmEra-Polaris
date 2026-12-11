@@ -58,6 +58,39 @@ namespace Polaris.Tests
 
     public class CampResearchTests
     {
+        [TestCase("400", 400, 0)]
+        [TestCase("v2|600|400|2", 600, 2)]
+        public void CaseMigratesOnceAndSurvivesOtherPurchases(string oldSave, int earned, int level)
+        {
+            string folder = Path.Combine(Application.temporaryCachePath, "case-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            try
+            {
+                File.WriteAllText(Path.Combine(folder, "camp-research.txt"), oldSave);
+                var camp = new CampResearch(folder);
+                var stale = new CampResearch(folder);
+                Assert.IsFalse(camp.HasDampingCase);
+                Assert.IsFalse(camp.TryBuyDampingCase(401));
+                Assert.IsTrue(camp.TryBuyDampingCase(180));
+                Assert.IsFalse(stale.TryBuyDampingCase(180));
+                Assert.IsTrue(stale.TryCredit(10));
+                Assert.IsTrue(camp.TryBuyPackSlot(level, 50));
+                var saved = new CampResearch(folder);
+                Assert.IsTrue(saved.HasDampingCase);
+                Assert.AreEqual(earned + 10, saved.Total);
+                Assert.AreEqual(180, saved.Balance);
+                Assert.AreEqual(level + 1, saved.PackLevel);
+
+                string path = Path.Combine(folder, "camp-research.txt");
+                const string invalid = "v3|400|220|0|2";
+                File.WriteAllText(path, invalid);
+                Assert.IsFalse(saved.TryBuyDampingCase(180));
+                Assert.IsTrue(saved.SaveFailed);
+                Assert.AreEqual(invalid, File.ReadAllText(path));
+            }
+            finally { Directory.Delete(folder, true); }
+        }
+
         [UnityTest]
         public IEnumerator FailedArrivalCanRetryWithoutAnotherTripOrDoubleCredit()
         {
@@ -142,6 +175,7 @@ namespace Polaris.Tests
 
         static void CheckCampLabel(FieldTrial trial, long total)
         {
+            trial.SetSetupOpen(true);
             trial.display.Render(trial);
             var label = trial.display.GetComponent<UIDocument>().rootVisualElement.Q<Label>("camp-research");
             Assert.AreEqual(DisplayStyle.Flex, label.style.display.value);
@@ -245,6 +279,7 @@ namespace Polaris.Tests
                 var trial = UnityEngine.Object.FindAnyObjectByType<FieldTrial>();
                 var ui = trial.display.GetComponent<UIDocument>().rootVisualElement;
                 var button = ui.Q<Button>("upgrade-pack");
+                trial.SetSetupOpen(true);
                 trial.display.Render(trial);
                 Assert.IsFalse(button.enabledSelf);
                 Assert.IsFalse(trial.TryUpgradePack(0));
@@ -269,7 +304,7 @@ namespace Polaris.Tests
                 Assert.AreEqual(3, trial.NextPackCapacity);
                 Assert.AreEqual(5.5f, trial.PreviewLimitKg(ExplorerRole.Mage, trial.NextPackCapacity));
                 trial.display.Render(trial);
-                StringAssert.Contains("5.5 / 6.5 kg", ui.Q<Label>("departure-weight").text);
+                StringAssert.Contains("5.8 / 6.5 kg", ui.Q<Label>("departure-weight").text);
                 Assert.IsTrue(ui.Q<Button>("action").enabledSelf);
                 trial.ResetLoadout();
                 trial.Deploy();
@@ -281,7 +316,8 @@ namespace Polaris.Tests
                 Assert.AreEqual(DisplayStyle.None, ui.Q("camp-pack").style.display.value);
                 Assert.IsFalse(trial.TryUpgradePack(1));
                 trial.SetPaused(false);
-                // The three samples weigh 4.3 kg. Using one tonic leaves exactly 4.3 kg free.
+                // Spend twelve rounds and one tonic to leave exactly 4.3 kg for three samples.
+                for (int i = 0; i < 12; i++) trial.Weapon.Advance(.2f,false,true,false);
                 trial.ApplyExplorerDamage(10, "Test");
                 Assert.IsTrue(trial.UseHealthTonic());
                 CollectMapSamples(trial);
@@ -297,6 +333,7 @@ namespace Polaris.Tests
 
                 yield return SceneManager.LoadSceneAsync("FieldTrial");
                 trial = UnityEngine.Object.FindAnyObjectByType<FieldTrial>();
+                trial.SetSetupOpen(true);
                 trial.display.Render(trial);
                 ui = trial.display.GetComponent<UIDocument>().rootVisualElement;
                 Assert.AreEqual(120L, trial.Camp.Balance);

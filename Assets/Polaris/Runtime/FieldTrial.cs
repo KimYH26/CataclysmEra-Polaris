@@ -8,9 +8,11 @@ namespace Polaris
     public readonly struct CampLoadout
     {
         public readonly int HealthTonics, ManaTonics, Reserve;
+        public readonly FieldGear Gear;
 
-        public CampLoadout(int healthTonics, int manaTonics, int reserve)
+        public CampLoadout(int healthTonics, int manaTonics, int reserve, FieldGear gear = FieldGear.Carbine)
         {
+            Gear = gear;
             HealthTonics = healthTonics;
             ManaTonics = manaTonics;
             Reserve = reserve;
@@ -31,6 +33,7 @@ namespace Polaris
 
         public Expedition Run { get; private set; }
         public CampResearch Camp { get; private set; }
+        public bool CaseEquipped { get; private set; }
         CampRoleSave savedRole;
         CampTimeSave savedTime;
         ExpeditionLighting lighting;
@@ -52,7 +55,7 @@ namespace Polaris
             get
             {
                 var plan = PlannedLoadout;
-                return Weapon.FixedIssueMassKg + plan.Reserve * Weapon.RoundMassKg
+                return Weapon.IssueMass(plan.Gear) + plan.Reserve * Weapon.RoundMassKg
                     + plan.HealthTonics * rules.tonicMassKg + plan.ManaTonics * rules.tonicMassKg;
             }
         }
@@ -84,23 +87,58 @@ namespace Polaris
         float warningUntil;
         string damageMessage;
         int controlsOpenedFrame;
+        internal PracticeHall Hall { get; private set; }
+        readonly PracticeHall.Records practiceRecords = new();
+
+        internal bool SetupOpen { get; private set; }
+        internal bool WalkingLobby => Hall != null && !SetupOpen;
+
+        void EnterHall()
+        {
+            if (Hall != null || Run.Phase == ExpeditionPhase.InField || party.Running) return;
+            explorer.ResetCameraMotion();
+            lighting.Apply(ExpeditionTime.Day);
+            Hall = new PracticeHall(this,practiceRecords,party.Slot);
+            SetSetupOpen(Run.Phase != ExpeditionPhase.Briefing);
+        }
+
+        internal void SetSetupOpen(bool open)
+        {
+            if (Hall == null) return;
+            SetupOpen = open;
+            if (open) Hall.Suspend();
+            else Hall.Resume();
+            SetCursor(!open);
+        }
+
+        void LeaveHall()
+        {
+            if (Hall == null) return;
+            display.Options?.Close(true);
+            Hall.Dispose();
+            Hall = null;
+            SetupOpen = false;
+            party.LeftHall();
+            SetCursor(false);
+        }
 
         void Awake()
         {
             team[0] = this;
             party = new Party(this);
             string directory = CampFiles.LocalDirectory;
+            GameOptions.Load(directory);
             Camp = new CampResearch(directory);
             savedRole = new CampRoleSave(directory);
             savedTime = new CampTimeSave(directory);
             lighting = new ExpeditionLighting(sampleCanister.transform.parent, explorer.View);
-            lighting.Apply(SelectedTime);
             fighterLoadout = new CampLoadoutSave(directory, ExplorerRole.Fighter);
             mageLoadout = new CampLoadoutSave(directory, ExplorerRole.Mage);
             Spells = new MageSpells(this, creatures);
             Run = new Expedition(rules.startingHealth, rules.packSlots, rules.integrityLossPerDamage, Camp.TryCredit,
                 rules.kgPerPackSlot);
             explorer.Pack = Run.Inventory;
+            explorer.CameraMotionStrength = rules.sprintCameraMotion;
             navigation = NavMesh.AddNavMeshData(rules.fieldNavigation);
             Weapon = Instantiate(rules.issuedCarbine, explorer.View.transform, false);
             Weapon.Initialize(explorer.View, transform);
@@ -117,12 +155,28 @@ namespace Polaris
                 canister.name = site.label;
                 pickups.Add(new SamplePickup(canister, site.id, site.label, site.massKg, site.baseValue));
             }
-            SetCursor(false);
+            grove=new SporeGrove(this);
+            EnterHall();
         }
 
         void Update()
         {
             party.Tick();
+            if (display.Options.HandleInput()) return;
+            if (WalkingLobby)
+            {
+                var keyboard = Keyboard.current;
+                bool suspended = Hall.Suspended;
+                if (keyboard != null && Hall.InputFrame(keyboard,Mouse.current,Time.deltaTime)) SetSetupOpen(true);
+                else if (suspended && !Hall.Suspended) SetCursor(true);
+                return;
+            }
+            grove.Animate();
+            if (!Shared && !Paused && Run.Phase==ExpeditionPhase.InField)
+            {
+                grove.Check(team);
+                AdvanceFall(Time.deltaTime);
+            }
             if (!Paused && Run.Phase == ExpeditionPhase.InField)
             {
                 Spells.Advance(Time.deltaTime);
@@ -140,7 +194,9 @@ namespace Polaris
             if (keys == null) return;
             if (Run.Phase != ExpeditionPhase.InField)
             {
+                if (keys.escapeKey.wasPressedThisFrame) { SetSetupOpen(false); return; }
                 if (display.EditingLoadout || display.EditingAddress) return;
+                if (keys.tabKey.wasPressedThisFrame || keys.lKey.wasPressedThisFrame) { SetSetupOpen(false); return; }
                 if (party.Ready || party.Running)
                 {
                     if (keys.enterKey.wasPressedThisFrame && !party.Running) RequestDeployment();
@@ -161,20 +217,22 @@ namespace Polaris
                 else SetPaused(!Paused);
                 return;
             }
-            if (Paused) return;
+            if (Paused || Falling) return;
+            // The unlocked pointer belongs to the pack, vehicle buttons or spell wheel.
+            var mouse = Mouse.current;
+            bool Press(GameAction action) => GameOptions.Press(action, keys, mouse, InventoryOpen || Aboard || Spells.Open);
             if (Aboard)
             {
                 if (keys.enterKey.wasPressedThisFrame || keys.numpadEnterKey.wasPressedThisFrame) ConfirmDeparture();
-                else if (keys.eKey.wasPressedThisFrame) Interact();
+                else if (Press(GameAction.Interact)) Interact();
                 return;
             }
-            bool mapKey = keys.tabKey.wasPressedThisFrame;
-            bool toggle = mapKey || keys.iKey.wasPressedThisFrame;
-            var mouse = Mouse.current;
-            if (Spells.Open || (SelectedRole == ExplorerRole.Mage && !InventoryOpen && keys.qKey.wasPressedThisFrame))
+            bool mapKey = Press(GameAction.Map);
+            bool toggle = mapKey || Press(GameAction.Pack);
+            if (Spells.Open || (SelectedRole == ExplorerRole.Mage && !InventoryOpen && Press(GameAction.Compose)))
             {
                 if (!Spells.Open) Spells.Begin();
-                else if (keys.qKey.wasPressedThisFrame) Spells.Cancel();
+                else if (Press(GameAction.Compose)) Spells.Cancel();
                 else if (keys.backspaceKey.wasPressedThisFrame || (mouse != null && mouse.rightButton.wasPressedThisFrame)) Spells.Back();
                 else if (keys.digit1Key.wasPressedThisFrame) Spells.Choose(0);
                 else if (keys.digit2Key.wasPressedThisFrame) Spells.Choose(1);
@@ -185,40 +243,71 @@ namespace Polaris
                 return;
             }
             if (toggle) SetInventoryOpen(!InventoryOpen || MapOpen != mapKey, mapKey);
-            if (keys.tKey.wasPressedThisFrame) ToggleFlashlight();
+            if (Press(GameAction.Light)) ToggleFlashlight();
             if (InventoryOpen || toggle) explorer.Move(Vector2.zero, Vector2.zero, false, Time.deltaTime);
             else explorer.ReadMovement(keys, mouse);
             ResolveHazard(Time.time);
-            if (!toggle && keys.digit2Key.wasPressedThisFrame) UseManaTonic();
-            if (!toggle && keys.digit3Key.wasPressedThisFrame) UseHealthTonic();
+            if (!toggle && Press(GameAction.Mana)) UseManaTonic();
+            if (!toggle && Press(GameAction.Health)) UseHealthTonic();
             if (Time.frameCount != controlsOpenedFrame)
             {
-                if (keys.digit1Key.wasPressedThisFrame) Spells.QuickCast();
-                else if (keys.fKey.wasPressedThisFrame) Spells.Cast();
+                if (Press(GameAction.Repeat)) Spells.QuickCast();
+                else if (Press(GameAction.Cast)) Spells.Cast();
             }
-            if (!toggle && keys.eKey.wasPressedThisFrame) Interact();
+            if (!toggle && Press(GameAction.Interact)) Interact();
             if (Weapon.Equipped && Time.frameCount != controlsOpenedFrame)
             {
-                bool primary = mouse != null && mouse.leftButton.wasPressedThisFrame;
-                bool reload = keys.rKey.wasPressedThisFrame;
-                if (primary || reload) Forward(Order.Equipment, primary ? 1 : 0, reload ? 1 : 0);
-                Weapon.Advance(Time.deltaTime, mouse != null && mouse.rightButton.isPressed, primary, reload);
+                bool wasHeld = Weapon.TriggerHeld;
+                bool pressed = Press(GameAction.Fire);
+                bool primary = Weapon.ReadTrigger(pressed, GameOptions.Held(GameAction.Fire,keys,mouse));
+                bool reload = Press(GameAction.Reload);
+                if (pressed || reload || wasHeld != Weapon.TriggerHeld)
+                {
+                    var trigger = Weapon.TriggerHeld ? TriggerOrder.Hold : pressed ? TriggerOrder.Tap : TriggerOrder.Release;
+                    Forward(Order.Equipment, (int)trigger, reload ? 1 : 0);
+                }
+                Weapon.Advance(Time.deltaTime, GameOptions.Held(GameAction.Aim,keys,mouse), primary, reload);
+                explorer.ApplyViewLift(Weapon.ViewLift);
             }
         }
 
         void LateUpdate()
         {
+            if (Hall == null && Run.Phase != ExpeditionPhase.InField && !party.Running) EnterHall();
+            if (Falling) FollowFall();
             display.Render(this);
             display.RenderParty(this);
         }
         void OnApplicationFocus(bool focus)
         {
-            if (!focus && !party.Online && Run != null && Run.Phase == ExpeditionPhase.InField) SetPaused(true);
+            if (!focus && WalkingLobby) { Hall.Suspend(); SetCursor(false); }
+            if (!focus)
+            {
+                ReleaseTrigger();
+                party?.StopTalking();
+            }
+            if (!focus && party!=null && !party.Online && Run != null && Run.Phase == ExpeditionPhase.InField) SetPaused(true);
+        }
+
+        void OnApplicationPause(bool paused)
+        {
+            if (paused)
+            {
+                ReleaseTrigger();
+                party?.StopTalking();
+            }
+        }
+
+        void ReleaseTrigger()
+        {
+            if (!Weapon || !Weapon.TriggerHeld) return;
+            Weapon.ReadTrigger(false, false);
+            Forward(Order.Equipment, (int)TriggerOrder.Release);
         }
 
         public void SelectRole(ExplorerRole role)
         {
-            if (Run.Phase == ExpeditionPhase.InField ||
+            if (Run.Phase == ExpeditionPhase.InField || party.Ready || party.Running ||
                 (role != ExplorerRole.Fighter && role != ExplorerRole.Mage)) return;
             if (role != SelectedRole || savedRole.State != CampSaveState.Saved)
                 savedRole.Store(role);
@@ -231,7 +320,6 @@ namespace Polaris
                 (time != ExpeditionTime.Day && time != ExpeditionTime.Night)) return;
             if (time != SelectedTime || savedTime.State != CampSaveState.Saved)
                 savedTime.Store(time);
-            lighting.Apply(SelectedTime);
         }
 
         public void ToggleFlashlight()
@@ -243,15 +331,25 @@ namespace Polaris
 
         public bool SetLoadout(int healthTonics, int manaTonics, int reserve)
         {
-            if (Run.Phase == ExpeditionPhase.InField || healthTonics < 0 || manaTonics < 0 || reserve < 0 ||
+            if (Run.Phase == ExpeditionPhase.InField || party.Ready || party.Running ||
+                healthTonics < 0 || manaTonics < 0 || reserve < 0 ||
                 (SelectedRole != ExplorerRole.Mage && manaTonics != 0)) return false;
-            CurrentLoadout.Store(new CampLoadout(healthTonics, manaTonics, reserve));
+            CurrentLoadout.Store(new CampLoadout(healthTonics, manaTonics, reserve, PlannedLoadout.Gear));
+            return true;
+        }
+
+        public bool SelectGear(FieldGear gear)
+        {
+            if (!FieldKit.Valid(gear) || Run.Phase == ExpeditionPhase.InField || party.Ready || party.Running)
+                return false;
+            var plan = PlannedLoadout;
+            CurrentLoadout.Store(new CampLoadout(plan.HealthTonics, plan.ManaTonics, plan.Reserve, gear));
             return true;
         }
 
         public void ResetLoadout()
         {
-            if (Run.Phase == ExpeditionPhase.InField) return;
+            if (Run.Phase == ExpeditionPhase.InField || party.Ready || party.Running) return;
             CurrentLoadout.Store(null);
         }
 
@@ -261,7 +359,6 @@ namespace Polaris
             CurrentLoadout.Retry();
             savedRole.Retry();
             savedTime.Retry();
-            lighting.Apply(SelectedTime);
         }
 
         public float PreviewLimitKg(ExplorerRole role, int slots) =>
@@ -279,6 +376,11 @@ namespace Polaris
             if (Run.Phase == ExpeditionPhase.InField) return;
             Camp.Refresh();
             if (!LoadoutFits) return;
+            LeaveHall();
+            lighting.Apply(SelectedTime);
+            CaseEquipped = party.ConfirmedCase ?? Camp.HasDampingCase;
+            EndFall();
+            grove.Reset();
             var plan = PlannedLoadout;
             Run.Inventory.BaseLimitKg = rules.BaseLimitKg(SelectedRole);
             Run.Deploy(NextPackCapacity);
@@ -297,7 +399,8 @@ namespace Polaris
                 ResetCreature(i + 1, rules.testCreature, rules.outerHabitats[i], $"creature-tissue-{i + 1}", "Creature tissue");
             Listener = ResetCreature(1 + rules.outerHabitats.Length, rules.listener, rules.listenerHabitat,
                 "listener-tissue", "Listener tissue");
-            Weapon.Issue(plan.Reserve);
+            Weapon.Issue(plan.Reserve, plan.Gear, trim:Party.Colors[party.Guest ? party.Slot : 0]);
+            gesture = 0;
             foreach (var box in ammoCases) box.Remove();
             ammoCases.Clear();
             ClearDroppedTonics();
@@ -326,7 +429,7 @@ namespace Polaris
         void OnSprintStep()
         {
             if (Paused || Aboard || Run.Phase != ExpeditionPhase.InField) return;
-            footsteps.PlayOneShot(rules.sprintStep, 0.45f);
+            footsteps.PlayOneShot(rules.sprintStep, 0.45f * GameOptions.EffectsGain);
             steps++;
             if (!Forward(Order.Step)) Listener.Hear(explorer.transform.position, loud: false);
         }
@@ -334,10 +437,11 @@ namespace Polaris
         void OnShotSound()
         {
             shots++;
+            Signal(Gesture.Pulse);
             if (!Replica) Listener.Hear(explorer.transform.position, loud: true);
         }
 
-        bool CanManageTonics => Run.Phase == ExpeditionPhase.InField && !Paused && !Aboard && !Spells.Open;
+        bool CanManageTonics => OnFoot && !Paused && !Spells.Open;
         public bool CanUseManaTonic => CanManageTonics && SelectedRole == ExplorerRole.Mage &&
             Run.Inventory.ManaTonics.Count > 0 && explorer.Mana < explorer.MaxMana;
         public bool CanUseHealthTonic => CanManageTonics && Run.Inventory.HealthTonics.Count > 0 && Run.Health < Run.MaxHealth;
@@ -348,6 +452,7 @@ namespace Polaris
             if (!CanUseManaTonic) return false;
             var stock = Run.Inventory.ManaTonics;
             stock.Consume(explorer.RestoreMana(stock.NextRecovery));
+            Signal(Gesture.Drink);
             return true;
         }
 
@@ -359,12 +464,19 @@ namespace Polaris
             float before = Run.Health;
             if (!Run.Heal(stock.NextRecovery)) return false;
             stock.Consume(Run.Health - before);
+            Signal(Gesture.Drink);
             return true;
+        }
+
+        public bool TryBuyDampingCase()
+        {
+            if (Run.Phase == ExpeditionPhase.InField || party.Ready || party.Running) return false;
+            return Camp.TryBuyDampingCase(Mathf.Max(1,rules.dampingCaseCost));
         }
 
         public bool TryUpgradePack(int offeredLevel)
         {
-            if (Run.Phase == ExpeditionPhase.InField || offeredLevel != Camp.PackLevel) return false;
+            if (Run.Phase == ExpeditionPhase.InField || party.Ready || party.Running || offeredLevel != Camp.PackLevel) return false;
             var cost = rules.PackUpgradeCost(offeredLevel);
             return cost.HasValue && Camp.Balance >= cost.Value && Camp.TryBuyPackSlot(offeredLevel, cost.Value);
         }
@@ -456,7 +568,7 @@ namespace Polaris
 
         public void Interact()
         {
-            if (Paused || InventoryOpen || Spells.Open || Run.Phase != ExpeditionPhase.InField) return;
+            if (Falling || Paused || InventoryOpen || Spells.Open || Run.Phase != ExpeditionPhase.InField) return;
             if (Aboard)
             {
                 LeaveTransport();
@@ -472,6 +584,7 @@ namespace Polaris
             if (pickup != null && Run.Collect(pickup.Sample))
             {
                 pickup.Stow();
+                Signal(Gesture.Gather);
                 pickupToRetry = null;
             }
             else
@@ -628,6 +741,7 @@ namespace Polaris
                 }
             }
             stock.MoveToPack(count);
+            Signal(Gesture.Gather);
             return true;
         }
 
@@ -658,6 +772,7 @@ namespace Polaris
             if (count <= 0 || count > CollectibleRounds(box)) return false;
             if (Forward(Order.TakeSupply, count)) return true;
             if (!Weapon.ChangeReserve(count)) return false;
+            Signal(Gesture.Gather);
             box.Count -= count;
             if (box.Count == 0)
             {
@@ -680,7 +795,7 @@ namespace Polaris
 
         public void SetInventoryOpen(bool open, bool withMap = true)
         {
-            if (Paused || Aboard || Spells.Open || Run.Phase != ExpeditionPhase.InField) return;
+            if (Falling || Paused || Aboard || Spells.Open || Run.Phase != ExpeditionPhase.InField) return;
             if (open)
             {
                 var target = NearestPickup();
@@ -718,6 +833,7 @@ namespace Polaris
             warningUntil = Time.time + 0.8f;
             if (Run.Phase == ExpeditionPhase.Lost)
             {
+                EndFall();
                 InventoryOpen = false;
                 if (!Shared) ClearDroppedTonics();
                 Paused = false;
@@ -733,6 +849,7 @@ namespace Polaris
             if (Run.Phase != ExpeditionPhase.InField) return;
             InventoryOpen = false;
             Paused = value;
+            if (!Shared) tumble?.Pause(value);
             if (Spells.Open) Spells.Cancel();
             else RefreshControls();
         }
@@ -741,19 +858,21 @@ namespace Polaris
         {
             if (proxy)
             {
-                Weapon.SetEquipped(Run.Phase == ExpeditionPhase.InField && !Aboard && !InventoryOpen);
+                Weapon.SetEquipped(OnFoot && !InventoryOpen);
                 return;
             }
             if (Aboard || Run.Phase != ExpeditionPhase.InField) lighting.SetFlashlight(false);
-            bool active = Run.Phase == ExpeditionPhase.InField && !Paused && !InventoryOpen && !Aboard && !Spells.Open;
+            bool active = OnFoot && !Paused && !InventoryOpen && !Spells.Open;
+            if (!active) ReleaseTrigger();
+            if (!active) explorer.ResetCameraMotion();
             if (!Shared && (Paused || Aboard || Run.Phase != ExpeditionPhase.InField))
                 foreach (var creature in creatures) creature.Suspend();
             Weapon.SetEquipped(active);
             if (active) controlsOpenedFrame = Time.frameCount;
-            SetCursor(active);
+            SetCursor(active || (Falling && !Paused));
         }
 
-        static void SetCursor(bool locked)
+        internal static void SetCursor(bool locked)
         {
             Cursor.lockState = locked ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !locked;
@@ -761,6 +880,9 @@ namespace Polaris
 
         void OnDisable()
         {
+            LeaveHall();
+            if (explorer) explorer.ResetCameraMotion();
+            party?.StopTalking();
             lighting?.SetFlashlight(false);
             foreach (var creature in creatures) if (creature) creature.Suspend();
             SetCursor(false);
@@ -768,6 +890,8 @@ namespace Polaris
 
         void OnDestroy()
         {
+            tumble?.Dispose();
+            grove?.Dispose();
             if (proxy) return;
             party?.Dispose();
             if (explorer) explorer.SprintStep -= OnSprintStep;

@@ -18,17 +18,31 @@ namespace Polaris
         protected override CampLoadout Parse(string value)
         {
             var fields = value.Split('|');
-            if (fields.Length != 4 || fields[0] != "v1" ||
-                !Count(fields[1], out int health) || !Count(fields[2], out int mana) ||
+            var gear = FieldGear.Carbine;
+            if (fields.Length == 5 && fields[0] == "v2")
+                gear = fields[4] switch
+                {
+                    "wisp" => FieldGear.Wisp,
+                    "nova" => FieldGear.Nova,
+                    "carbine" => FieldGear.Carbine,
+                    _ => throw new InvalidDataException("Unknown camp gear.")
+                };
+            else if (fields.Length != 4 || fields[0] != "v1")
+                throw new InvalidDataException("Invalid camp loadout version.");
+            if (!Count(fields[1], out int health) || !Count(fields[2], out int mana) ||
                 !Count(fields[3], out int reserve) || (role != ExplorerRole.Mage && mana != 0))
                 throw new InvalidDataException("Invalid camp loadout.");
-            return new CampLoadout(health, mana, reserve);
+            return new CampLoadout(health, mana, reserve, gear);
         }
 
         static bool Count(string text, out int count) =>
             int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out count) && count >= 0;
 
-        protected override string Format(CampLoadout plan) => FormattableString.Invariant(
-            $"v1|{plan.HealthTonics}|{plan.ManaTonics}|{plan.Reserve}");
+        protected override string Format(CampLoadout plan)
+        {
+            var counts = FormattableString.Invariant($"{plan.HealthTonics}|{plan.ManaTonics}|{plan.Reserve}");
+            return plan.Gear == FieldGear.Carbine ? "v1|" + counts :
+                $"v2|{counts}|{plan.Gear.ToString().ToLowerInvariant()}";
+        }
     }
 }

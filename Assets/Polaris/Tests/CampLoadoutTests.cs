@@ -21,6 +21,7 @@ namespace Polaris.Tests
             yield return SceneManager.LoadSceneAsync("FieldTrial");
             yield return null;
             field = Object.FindAnyObjectByType<FieldTrial>();
+            field.SetSetupOpen(true);
             ui = field.display.GetComponent<UIDocument>().rootVisualElement;
             field.display.Render(field);
         }
@@ -33,6 +34,29 @@ namespace Polaris.Tests
             e.target = button;
             button.SendEvent(e);
             field.display.Render(field);
+        }
+
+        [UnityTest]
+        public IEnumerator CasePurchasePersistsAndEquipsForBothRoles()
+        {
+            Assert.IsFalse(ui.Q<Button>("buy-case").enabledInHierarchy);
+            int cost = field.rules.dampingCaseCost;
+            Assert.IsTrue(field.Camp.TryCredit(cost));
+            field.display.Render(field);
+            Click("buy-case");
+            Assert.AreEqual(0, field.Camp.Balance);
+            Assert.AreEqual(cost, field.Camp.Total);
+            yield return Reload();
+            Assert.IsTrue(field.Camp.HasDampingCase);
+            Assert.IsFalse(ui.Q<Button>("buy-case").enabledInHierarchy);
+            Click("mage");
+            Click("action");
+            Assert.IsTrue(field.CaseEquipped);
+            VehicleTests.ReturnToCamp(field);
+            field.display.Render(field);
+            Click("fighter");
+            Click("action");
+            Assert.IsTrue(field.CaseEquipped);
         }
 
         [UnityTest]
@@ -178,6 +202,9 @@ namespace Polaris.Tests
             File.WriteAllText(path, "v1|night");
             Click("retry-loadout");
             Assert.AreEqual(ExpeditionTime.Night, field.SelectedTime);
+            StringAssert.Contains("Night",ui.Q<Button>("action").text);
+            // The lobby stays lit. Apply the selected outdoor lighting when departing.
+            Click("action");
             Assert.IsFalse(field.sampleCanister.transform.parent.Find("Sunlit dust").GetComponent<Renderer>().enabled);
         }
 
@@ -189,9 +216,9 @@ namespace Polaris.Tests
             Click("health-plus");
             Click("mana-minus");
             ui.Q<IntegerField>("reserve-quantity").value = 18;
-            StringAssert.Contains("2.45 /", ui.Q<Label>("departure-weight").text);
+            StringAssert.Contains("2.75 /", ui.Q<Label>("departure-weight").text);
             StringAssert.Contains("0.45 kg", ui.Q<Label>("reserve-mass").text);
-            StringAssert.Contains($"{field.DepartureLimitKg - 2.45f:0.0##} kg", ui.Q<Label>("departure-room").text);
+            StringAssert.Contains($"{field.DepartureLimitKg - 2.75f:0.0##} kg", ui.Q<Label>("departure-room").text);
             float preview = field.DepartureMassKg;
             Click("action");
             Assert.AreEqual(ExpeditionPhase.InField, field.Run.Phase);
@@ -224,7 +251,7 @@ namespace Polaris.Tests
             Assert.AreEqual(DisplayStyle.Flex, ui.Q("supply-mana").style.display.value);
             Assert.AreEqual(new CampLoadout(4, 2, 0), field.PlannedLoadout);
             Assert.AreEqual(2, ui.Q<IntegerField>("mana-quantity").value);
-            Assert.AreEqual(2f, field.DepartureMassKg, 0.00001f);
+            Assert.AreEqual(2.3f, field.DepartureMassKg, 0.00001f);
             Click("fighter");
             Assert.AreEqual(new CampLoadout(0, 0, 11), field.PlannedLoadout);
             Assert.Zero(ui.Q<IntegerField>("health-quantity").value);
@@ -254,7 +281,7 @@ namespace Polaris.Tests
             Click("mage");
             yield return Reload();
             Assert.AreEqual(ExplorerRole.Mage, field.SelectedRole);
-            Assert.AreEqual(2.6f, field.DepartureMassKg, 0.00001f);
+            Assert.AreEqual(2.9f, field.DepartureMassKg, 0.00001f);
             field.Deploy();
             field.SelectRole(ExplorerRole.Fighter);
             yield return Reload();
@@ -381,10 +408,10 @@ namespace Polaris.Tests
             Assert.IsFalse(field.SetLoadout(1, 0, -1));
             Assert.IsTrue(field.SetLoadout(0, 0, 0));
             Click("mage");
-            Assert.AreEqual(2.6f, field.DepartureMassKg, 0.00001f);
+            Assert.AreEqual(2.9f, field.DepartureMassKg, 0.00001f);
             Assert.IsTrue(field.SetLoadout(1, 5, 12));
             Click("fighter");
-            Assert.AreEqual(1.4f, field.DepartureMassKg, 0.00001f);
+            Assert.AreEqual(1.7f, field.DepartureMassKg, 0.00001f);
             Click("mage");
             Assert.AreEqual(5, ui.Q<IntegerField>("mana-quantity").value);
             Click("reset-loadout");
@@ -395,7 +422,122 @@ namespace Polaris.Tests
             Assert.Zero(field.Weapon.Reserve);
             Assert.Zero(field.Run.Inventory.HealthTonics.Count);
             Assert.Zero(field.Run.Inventory.ManaTonics.Count);
-            Assert.AreEqual(1.4f, field.Run.Inventory.MassKg, 0.00001f);
+            Assert.AreEqual(1.7f, field.Run.Inventory.MassKg, 0.00001f);
+        }
+
+        [UnityTest]
+        public IEnumerator GearFollowsRoleAndSupplyEditsAcrossCampReload()
+        {
+            Click("gear-wisp");
+            Assert.IsTrue(field.SetLoadout(2,0,9));
+            Click("mage");
+            Click("gear-nova");
+            Assert.IsTrue(field.SetLoadout(1,2,8));
+            yield return SceneManager.LoadSceneAsync("FieldTrial");
+            field = Object.FindAnyObjectByType<FieldTrial>();
+            Assert.AreEqual(new CampLoadout(1,2,8,FieldGear.Nova), field.PlannedLoadout);
+            field.SelectRole(ExplorerRole.Fighter);
+            Assert.AreEqual(new CampLoadout(2,0,9,FieldGear.Wisp), field.PlannedLoadout);
+            field.ResetLoadout();
+            Assert.AreEqual(FieldGear.Carbine, field.PlannedLoadout.Gear);
+            Assert.IsFalse(field.SelectGear((FieldGear)255));
+        }
+
+        [Test]
+        public void GearChangesPreviewAndPackTogetherAndCannotChangeInField()
+        {
+            float original = field.DepartureMassKg;
+            Click("gear-nova");
+            Assert.AreEqual(original + .4f, field.DepartureMassKg, .0001f);
+            Click("gear-wisp");
+            float preview = field.DepartureMassKg;
+            Assert.AreEqual(original - .8f, preview, .0001f);
+            Assert.IsTrue(ui.Q("gear-wisp").ClassListContains("selected"));
+            field.Deploy();
+            Assert.IsFalse(field.SelectGear(FieldGear.Nova));
+            Assert.AreEqual(FieldGear.Wisp, field.Weapon.Gear);
+            Assert.AreEqual(preview, field.Run.Inventory.MassKg, .0001f);
+            field.display.Render(field);
+            Assert.AreEqual(ItemMark.Wisp,ui.Q<ItemIcon>("hud-gear-icon").Mark);
+            field.SetInventoryOpen(true,false);
+            field.display.Render(field);
+            Assert.AreEqual(ItemMark.Wisp,ui.Q<ItemIcon>("pack-gear-icon").Mark);
+            Assert.AreEqual(ItemMark.Health,ui.Q<ItemIcon>("health-icon").Mark);
+            Assert.AreEqual(ItemMark.Mana,ui.Q<ItemIcon>("mana-icon").Mark);
+            Assert.AreEqual(ItemMark.Supply,ui.Q<ItemIcon>("reserve-icon").Mark);
+            Assert.AreEqual(ItemMark.Resin,ItemIcon.Sample("rim-6"));
+            Assert.AreEqual(ItemMark.Tissue,ItemIcon.Sample("creature-tissue-8"));
+            Assert.AreEqual(ItemMark.Stone,ItemIcon.Sample("east-rock"));
+        }
+
+        [Test]
+        public void EachGearKeepsItsOwnSideIconAcrossCampHudAndPack()
+        {
+            foreach (var gear in new[] { FieldGear.Carbine, FieldGear.Wisp, FieldGear.Nova })
+            {
+                var expected = gear == FieldGear.Carbine ? ItemMark.Field :
+                    gear == FieldGear.Wisp ? ItemMark.Wisp : ItemMark.Nova;
+                var choice = ui.Q<Button>("gear-" + gear.ToString().ToLowerInvariant());
+                Assert.AreEqual(expected,choice.Q<ItemIcon>().Mark);
+                Assert.IsTrue(choice.Q<ItemIcon>().ClassListContains("gear-icon"));
+                Assert.IsTrue(field.SelectGear(gear));
+                field.Deploy();
+                field.display.Render(field);
+                Assert.AreEqual(expected,ui.Q<ItemIcon>("hud-gear-icon").Mark);
+                if (gear != FieldGear.Carbine)
+                {
+                    var visual = field.Weapon.transform.Find("Shell/Field model");
+                    Assert.AreEqual(gear.ToString(),visual.GetComponent<MeshFilter>().sharedMesh.name);
+                    Assert.IsTrue(visual.GetComponent<MeshRenderer>().sharedMaterial.shader.isSupported);
+                }
+                field.SetInventoryOpen(true,false);
+                field.display.Render(field);
+                Assert.AreEqual(expected,ui.Q<ItemIcon>("pack-gear-icon").Mark);
+                field.SetInventoryOpen(false,false);
+                field.ApplyExplorerDamage(999,"Test");
+            }
+        }
+
+        [Test]
+        public void SleevesFollowEachModelAndHideWhenStowed()
+        {
+            foreach (var gear in new[] { FieldGear.Carbine, FieldGear.Wisp, FieldGear.Nova, FieldGear.Carbine })
+            {
+                Assert.IsTrue(field.SelectGear(gear));
+                field.Deploy();
+                var arms = field.Weapon.transform.Find("Shell/Explorer arms");
+                Assert.IsTrue(arms && arms.gameObject.activeInHierarchy);
+                Assert.Greater(arms.GetComponent<MeshFilter>().sharedMesh.vertexCount,0);
+                Assert.IsTrue(arms.GetComponent<MeshRenderer>().sharedMaterial.shader.isSupported);
+                Assert.IsNull(arms.GetComponent<Collider>());
+                field.SetInventoryOpen(true,false);
+                Assert.IsFalse(arms.gameObject.activeInHierarchy);
+                field.SetInventoryOpen(false,false);
+                Assert.IsTrue(arms.gameObject.activeInHierarchy);
+                field.ApplyExplorerDamage(999,"Test");
+                Assert.IsFalse(arms.gameObject.activeInHierarchy);
+            }
+        }
+
+        [Test]
+        public void HeavyGearCanBlockDepartureAndReturningToStandardRestoresTheView()
+        {
+            field.SetLoadout(0,0,130);
+            Assert.IsTrue(field.LoadoutFits);
+            Click("gear-nova");
+            Assert.IsFalse(field.LoadoutFits);
+            Assert.IsFalse(ui.Q<Button>("action").enabledSelf);
+            field.SetLoadout(0,0,0);
+            field.Deploy();
+            var visual = field.Weapon.transform.Find("Shell/Field model");
+            Assert.IsTrue(visual && visual.gameObject.activeSelf);
+            Assert.AreEqual("Nova", visual.GetComponent<MeshFilter>().sharedMesh.name);
+            Assert.IsFalse(visual.parent.GetComponent<MeshRenderer>().enabled);
+            field.ApplyExplorerDamage(999,"Test");
+            field.SelectGear(FieldGear.Carbine);
+            field.Deploy();
+            Assert.IsFalse(visual.gameObject.activeSelf);
+            Assert.IsTrue(visual.parent.GetComponent<MeshRenderer>().enabled);
         }
 
         [Test]
@@ -432,7 +574,7 @@ namespace Polaris.Tests
             Assert.AreEqual(2, field.Run.Inventory.HealthTonics.Count);
             Assert.Zero(field.Run.Inventory.ManaTonics.Count);
             Assert.Zero(field.Weapon.Reserve);
-            Assert.AreEqual(1.6f, field.Run.Inventory.MassKg, 0.00001f);
+            Assert.AreEqual(1.9f, field.Run.Inventory.MassKg, 0.00001f);
         }
 
         [UnityTest]

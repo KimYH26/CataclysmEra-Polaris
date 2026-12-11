@@ -54,7 +54,7 @@ namespace Polaris.Tests
             yield return null;
             Assert.AreEqual(1, Health.Count);
             Assert.AreEqual(2, field.NearbyTonicCount(Health));
-            StringAssert.Contains("2.4 /", ui.Q<Label>("pack-load").text);
+            StringAssert.Contains("2.7 /", ui.Q<Label>("pack-load").text);
             Submit("tonic-drop", 3);
             yield return null;
             Assert.Zero(Mana.Count);
@@ -70,7 +70,7 @@ namespace Polaris.Tests
             Assert.AreEqual(2, Mana.Count);
             Assert.AreEqual("Ground ×1", ui.Q<Label>("health-tonic-ground").text);
             Assert.AreEqual("Ground ×1", ui.Q<Label>("tonic-ground").text);
-            StringAssert.Contains("2.4 /", ui.Q<Label>("pack-load").text);
+            StringAssert.Contains("2.7 /", ui.Q<Label>("pack-load").text);
             Assert.AreEqual(initial - 0.2f, Pack.MassKg, 0.0001f);
             Assert.IsEmpty(Pack.Items);
         }

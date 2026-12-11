@@ -10,6 +10,8 @@ namespace Polaris
         readonly Label fixedLoad, weight, room, movement, saveStatus;
         readonly Button reset, action, retry;
         readonly Quantity health, mana, reserve;
+        readonly VisualElement choices;
+        readonly Button[] gearButtons = new Button[3];
         FieldTrial field;
         int editingFrame = -1;
 
@@ -24,6 +26,18 @@ namespace Polaris
             quantities = root.Q("loadout-quantities");
             fill = root.Q("departure-fill");
             fixedLoad = root.Q<Label>("fixed-load");
+            choices = root.Q("gear-choice");
+            foreach (var gear in new[] { FieldGear.Carbine, FieldGear.Wisp, FieldGear.Nova })
+            {
+                var button = new Button(() =>
+                {
+                    if (field != null && field.SelectGear(gear)) Render(field, false);
+                }) { name = "gear-" + gear.ToString().ToLowerInvariant(), focusable = false };
+                button.Add(new ItemIcon(ItemIcon.For(gear)));
+                button.Add(new Label(gear.ToString()) { pickingMode = PickingMode.Ignore });
+                choices.Add(button);
+                gearButtons[(int)gear] = button;
+            }
             weight = root.Q<Label>("departure-weight");
             room = root.Q<Label>("departure-room");
             movement = root.Q<Label>("departure-movement");
@@ -45,6 +59,7 @@ namespace Polaris
             retry.clicked -= Retry;
             quantities.UnregisterCallback<KeyDownEvent>(OnKeyDown, TrickleDown.TrickleDown);
             quantities.Clear();
+            choices.Clear();
         }
 
         void OnKeyDown(KeyDownEvent e)
@@ -112,7 +127,15 @@ namespace Polaris
             health.Render(plan.HealthTonics, trial.rules.tonicMassKg, true);
             mana.Render(plan.ManaTonics, trial.rules.tonicMassKg, mage);
             reserve.Render(plan.Reserve, trial.Weapon.RoundMassKg, true);
-            fixedLoad.text = $"Standard gear   {trial.Weapon.FixedIssueMassKg:0.0##} kg   •   Includes loaded ammo";
+            for (int i = 0; i < gearButtons.Length; i++)
+            {
+                var gear = (FieldGear)i;
+                gearButtons[i].EnableInClassList("selected", gear == plan.Gear);
+                if (string.IsNullOrEmpty(gearButtons[i].tooltip))
+                    gearButtons[i].tooltip = $"{FieldKit.Caption(gear)}   •   {trial.Weapon.GearMass(gear):0.0##} kg   •   Power {trial.Weapon.Power(gear)}";
+            }
+            string mode = plan.Gear == FieldGear.Carbine ? "Auto" : "Semi-auto";
+            fixedLoad.text = $"{FieldKit.Caption(plan.Gear)}   •   {mode}, {trial.Weapon.MagazineSize(plan.Gear)} rounds   •   Power {trial.Weapon.Power(plan.Gear)}   •   {trial.Weapon.IssueMass(plan.Gear):0.0##} kg loaded";
 
             float mass = trial.DepartureMassKg;
             float limit = trial.DepartureLimitKg;
@@ -152,6 +175,7 @@ namespace Polaris
                     { name = id + "-plus", text = "+", focusable = false };
                 mass = new Label { name = id + "-mass" };
                 mass.AddToClassList("supply-mass");
+                row.Add(new ItemIcon(id == "health" ? ItemMark.Health : id == "mana" ? ItemMark.Mana : ItemMark.Supply));
                 row.Add(label);
                 row.Add(minus);
                 row.Add(input);

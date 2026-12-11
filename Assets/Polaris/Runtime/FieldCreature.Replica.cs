@@ -51,12 +51,12 @@ namespace Polaris
             {
                 warning ??= new SpellRing(trial,transform,"Listener strike");
                 warning.Show(target+Vector3.up*0.12f,slamRadius,new Color(1f,0.16f,0.06f),true);
-                voice.PlayOneShot(warningCall);
+                voice.PlayOneShot(warningCall,GameOptions.EffectsGain);
             }
             else
             {
                 warning?.Hide();
-                if (previous == CreatureState.Windup && State == CreatureState.Return) voice.PlayOneShot(slam);
+                if (previous == CreatureState.Windup && State == CreatureState.Return) voice.PlayOneShot(slam,GameOptions.EffectsGain);
                 if (State == CreatureState.Down || State == CreatureState.Frozen) voice.Stop();
             }
         }

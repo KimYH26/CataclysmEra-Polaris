@@ -328,7 +328,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c186308d7c4b25043a0f2393ef002371, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Polaris.Runtime::Polaris.FieldCarbine
-  capacity: 8
+  carbineCapacity: 20
+  otherCapacity: 8
   issuedReserve: 24
   carbineMassKg: 1.2
   roundMassKg: 0.025

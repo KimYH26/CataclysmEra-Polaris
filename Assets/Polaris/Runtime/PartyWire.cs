@@ -22,6 +22,8 @@ namespace Polaris
         internal RelayConnectionStatus RelayStatus => driver.GetRelayConnectionStatus();
         internal Action<Link> Joined, Left;
         internal Action<Link, BinaryReader> Received;
+        internal Action<Link, byte[]> Voice;
+        readonly byte[] voicePacket=new byte[RadioSignal.Bytes];
         internal Func<bool> Accept;
 
         internal sealed class Link
@@ -30,6 +32,15 @@ namespace Polaris
             internal readonly Queue<byte[]> queue = new();
             internal int slot;
             internal bool closing;
+            float allowance=12,last;
+            internal bool AllowVoice(float now)
+            {
+                allowance=Mathf.Min(12,allowance+(now-last)*60);
+                last=now;
+                if (allowance<1) return false;
+                allowance--;
+                return true;
+            }
             public void Send(byte[] data, bool replaceable = false)
             {
                 if (replaceable && queue.Count != 0) return;
@@ -75,6 +86,15 @@ namespace Polaris
             catch { driver.Dispose(); throw; }
         }
 
+        // Never queue or retransmit speech behind reliable world updates.
+        internal void SendVoice(Link peer,byte[] packet)
+        {
+            if (peer==null || peer.closing || packet.Length!=RadioSignal.Bytes) return;
+            if (driver.BeginSend(NetworkPipeline.Null,peer.connection,out var writer,packet.Length)!=0) return;
+            if (!writer.WriteBytes(packet.AsSpan())) { driver.AbortSend(writer); return; }
+            driver.EndSend(writer);
+        }
+
         public void Tick()
         {
             driver.ScheduleUpdate().Complete();
@@ -94,11 +114,18 @@ namespace Polaris
                 var peer = links[i];
                 for (int budget = 0; budget < 96 && !peer.closing; ++budget)
                 {
-                    var type = peer.connection.PopEvent(driver, out var stream);
+                    var type = peer.connection.PopEvent(driver, out var stream,out var pipeline);
                     if (type == NetworkEvent.Type.Empty) break;
                     if (type == NetworkEvent.Type.Connect) Joined(peer);
                     if (type == NetworkEvent.Type.Disconnect) peer.closing = true;
                     if (type != NetworkEvent.Type.Data) continue;
+                    if (pipeline.Equals(NetworkPipeline.Null))
+                    {
+                        if (stream.Length!=voicePacket.Length || (host && !peer.AllowVoice(Time.realtimeSinceStartup))) continue;
+                        stream.ReadBytes(voicePacket.AsSpan());
+                        Voice?.Invoke(peer,voicePacket);
+                        continue;
+                    }
                     if (stream.Length > Limit || (host && stream.Length > 192)) { peer.closing = true; break; }
                     var bytes = new byte[stream.Length];
                     stream.ReadBytes(bytes.AsSpan());

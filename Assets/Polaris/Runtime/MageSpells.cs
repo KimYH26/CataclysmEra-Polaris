@@ -47,6 +47,7 @@ namespace Polaris
     {
         public const float Reach = 25f;
         readonly FieldTrial field;
+        readonly PracticeHall practice;
         readonly List<FieldCreature> creatures;
         SpellRing pulse;
         float pulseTime, pulseRadius, messageTime;
@@ -55,17 +56,20 @@ namespace Polaris
         public Spell? LastCast { get; private set; }
         public SpellStep Step { get; private set; }
         public bool Open => Step != SpellStep.Closed;
+        internal bool Practising => practice!=null;
         public SpellEffect Effect { get; private set; }
         public SpellTarget Target { get; private set; }
         public int Highlight { get; private set; }
         public float Cooldown { get; private set; }
         public string Message { get; private set; } = "";
-        bool CanUse => field.SelectedRole == ExplorerRole.Mage && field.Run.Phase == ExpeditionPhase.InField &&
+        bool CanUse => practice != null ? field.WalkingLobby && !practice.Suspended && practice.Role == ExplorerRole.Mage :
+            field.SelectedRole == ExplorerRole.Mage && field.Run.Phase == ExpeditionPhase.InField &&
             !field.Paused && !field.Aboard && !field.InventoryOpen;
 
-        internal MageSpells(FieldTrial field, List<FieldCreature> creatures)
+        internal MageSpells(FieldTrial field, List<FieldCreature> creatures, PracticeHall practice=null)
         {
             this.field = field;
+            this.practice = practice;
             this.creatures = creatures;
         }
 
@@ -85,14 +89,14 @@ namespace Polaris
             if (!CanUse || Open) return;
             Step = SpellStep.Effect;
             Highlight = Prepared.HasValue ? (int)Prepared.Value.Effect : 0;
-            field.RefreshControls();
+            if (practice != null) practice.RefreshHands(); else field.RefreshControls();
         }
 
         public void Cancel()
         {
             if (!Open) return;
             Step = SpellStep.Closed;
-            field.RefreshControls();
+            if (practice != null) practice.RefreshHands(); else field.RefreshControls();
         }
 
         public void Back()
@@ -192,6 +196,15 @@ namespace Polaris
             if (!CanUse || Open || Cooldown > 0) return false;
             if (!selection.HasValue) return Reject(emptyMessage);
             Spell spell = selection.Value;
+            if (practice != null)
+            {
+                if (practice.Motor.Mana < spell.ManaCost) return Reject("Not enough practice mana.");
+                if (!practice.PracticeSpell(spell,out var point))
+                    return Reject(spell.Target == SpellTarget.Creature ? "Practice creature spells on a range disc." : "Select a point on the floor.");
+                practice.Motor.SpendMana(spell.ManaCost);
+                FinishCast(spell,point,spell.Area == SpellArea.Single,"Practice cast   /   "+spell.Effect);
+                return true;
+            }
             if (field.Forward(FieldTrial.Order.Spell, Code(spell))) return true;
             // Check before applying any effects and charge once, only if something changed.
             if (field.explorer.Mana < spell.ManaCost) return false;
@@ -243,16 +256,22 @@ namespace Polaris
             }
             if (count == 0) return Reject(spell.Effect == SpellEffect.Mend ? "No injured targets." : "No affected creatures in range.");
             field.explorer.SpendMana(spell.ManaCost);
+            field.Signal(FieldTrial.Gesture.Cast);
+            FinishCast(spell,center,single,$"{spell.Effect}   /   {count} affected");
+            return true;
+        }
+
+        void FinishCast(Spell spell,Vector3 center,bool single,string message)
+        {
             Cooldown = spell.Cooldown;
             LastCast = spell;
-            Notify($"{spell.Effect}   /   {count} affected");
+            Notify(message);
             CastNumber++;
-            pulse ??= new SpellRing(field, field.WorldRoot);
+            pulse ??= new SpellRing(field, practice != null ? practice.World : field.WorldRoot);
             pulseOrigin = center + Vector3.up * 0.18f;
             pulseRadius = single ? 0.85f : spell.Radius;
             pulseTime = 0.55f;
             pulse.Show(pulseOrigin, pulseRadius * 0.12f, spell.Effect);
-            return true;
         }
     }
 }

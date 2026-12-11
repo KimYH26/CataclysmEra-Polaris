@@ -23,10 +23,51 @@ namespace Polaris
         float pitch;
         float verticalSpeed;
         float untilStep;
+        SprintCameraMotion cameraMotion;
+        internal float CameraMotionStrength { get; set; } = 1f;
+        float viewLift;
+        internal void ApplyViewLift(float lift)
+        {
+            if (viewLift == lift) return;
+            viewLift = lift;
+            view.transform.localRotation = Quaternion.Euler(Mathf.Clamp(pitch - viewLift,-87,82),0,0);
+        }
+
+        internal void ResetCameraMotion()
+        {
+            cameraMotion.Reset();
+            if (view) ApplyViewLift(0);
+        }
+
+        internal void BindPractice(Camera camera, FieldInventory inventory, float strength)
+        {
+            body = GetComponent<CharacterController>();
+            view = camera;
+            Pack = inventory;
+            CameraMotionStrength = strength;
+        }
+
+        internal void ResetMovement()
+        {
+            ResetCameraMotion();
+            pitch = verticalSpeed = untilStep = 0;
+            Sprinting = false;
+            view.transform.localRotation = Quaternion.identity;
+        }
         internal event System.Action SprintStep;
         public Camera View => view;
         internal bool Grounded => body && body.isGrounded;
+        internal bool Sprinting { get; private set; }
         internal void SyncMana(float value) => mana = value;
+
+        internal void SetFalling(bool value,bool remote)
+        {
+            ResetCameraMotion();
+            if (!body) body=GetComponent<CharacterController>();
+            body.enabled=!value && !remote;
+            verticalSpeed=untilStep=0;
+            Sprinting=false;
+        }
 
         internal void ConfigureRemote(Vector3 eye)
         {
@@ -75,6 +116,7 @@ namespace Polaris
 
         internal void Sit(Transform seat)
         {
+            ResetCameraMotion();
             if (!body) body = GetComponent<CharacterController>();
             body.enabled = false;
             walkingParent = transform.parent;
@@ -86,15 +128,13 @@ namespace Polaris
 
         public void PlaceAt(Transform marker)
         {
+            ResetCameraMotion();
             if (!body) body = GetComponent<CharacterController>();
             body.enabled = false;
             if (Seated) transform.SetParent(walkingParent, true);
             Seated = false;
             transform.SetPositionAndRotation(marker.position, marker.rotation);
-            view.transform.localRotation = Quaternion.identity;
-            pitch = 0;
-            verticalSpeed = 0;
-            untilStep = 0f;
+            ResetMovement();
             body.enabled = true;
         }
 
@@ -103,7 +143,7 @@ namespace Polaris
             if (Seated || seconds <= 0f) return;
             transform.Rotate(0, look.x * lookSensitivity, 0);
             pitch = Mathf.Clamp(pitch - look.y * lookSensitivity, -82, 82);
-            view.transform.localRotation = Quaternion.Euler(pitch, 0, 0);
+            view.transform.localRotation = Quaternion.Euler(Mathf.Clamp(pitch - viewLift,-87,82), 0, 0);
             var horizontal = transform.TransformDirection(new Vector3(direction.x, 0, direction.y));
             float load = Mathf.Clamp01(Pack?.LoadFraction ?? 0f);
             float burden = Mathf.InverseLerp(FieldInventory.UnburdenedFraction, 1f, load);
@@ -126,6 +166,9 @@ namespace Polaris
             Vector3 travel = transform.position - start;
             travel.y = 0f;
             float metres = travel.magnitude;
+            Sprinting = sprinting && metres > .00001f;
+            cameraMotion.Advance(view.transform, metres, sprinting && body.isGrounded && horizontal.sqrMagnitude > 0f,
+                seconds, CameraMotionStrength);
             if (!sprinting || !body.isGrounded || horizontal.sqrMagnitude == 0f)
                 untilStep = 0f;
             else if (metres > 0.00001f)
@@ -134,7 +177,7 @@ namespace Polaris
                 if (untilStep <= 0f)
                 {
                     SprintStep?.Invoke();
-                    untilStep = 1.65f;
+                    untilStep = SprintCameraMotion.StepMetres;
                 }
             }
             if (horizontal.sqrMagnitude > 0f && metres > 0.00001f)
@@ -150,10 +193,10 @@ namespace Polaris
         public void ReadMovement(Keyboard keys, Mouse mouse)
         {
             var direction = new Vector2(
-                (keys.dKey.isPressed ? 1 : 0) - (keys.aKey.isPressed ? 1 : 0),
-                (keys.wKey.isPressed ? 1 : 0) - (keys.sKey.isPressed ? 1 : 0));
+                (GameOptions.Held(GameAction.Right,keys,mouse) ? 1 : 0) - (GameOptions.Held(GameAction.Left,keys,mouse) ? 1 : 0),
+                (GameOptions.Held(GameAction.Forward,keys,mouse) ? 1 : 0) - (GameOptions.Held(GameAction.Back,keys,mouse) ? 1 : 0));
             Move(direction, mouse != null ? mouse.delta.ReadValue() : Vector2.zero,
-                keys.leftShiftKey.isPressed, Time.deltaTime, keys.spaceKey.wasPressedThisFrame);
+                GameOptions.Held(GameAction.Sprint,keys,mouse), Time.deltaTime, GameOptions.Press(GameAction.Jump,keys,mouse));
         }
     }
 }

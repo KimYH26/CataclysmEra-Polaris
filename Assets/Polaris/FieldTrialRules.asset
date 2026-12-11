@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: FieldTrialRules
   m_EditorClassIdentifier: Polaris.Runtime::Polaris.FieldRules
   startingHealth: 100
+  sprintCameraMotion: 1
   mageMaxMana: 100
   manaPerRestSecond: 4
   startingHealthTonics: 3
@@ -40,6 +41,8 @@ MonoBehaviour:
   - {x: 50, y: 3.1643558, z: -6}
   territoryRadius: 15
   sampleBaseValue: 120
+  dampingCaseCost: 180
+  sporeIntegrityLoss: 20
   stationSampleMassKg: 0.8
   creatureSampleMassKg: 0.6
   creatureSampleBaseValue: 180

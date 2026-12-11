@@ -20,6 +20,8 @@ namespace Polaris
     {
         // Tuning for the training map. The design brief leaves these values open.
         [Min(1)] public int startingHealth = 100;
+        [Range(0f, 2f), Tooltip("Sprint camera movement in the lobby and field. Set to zero to disable.")]
+        public float sprintCameraMotion = 1f;
         [Min(1)] public int mageMaxMana = 100;
         [Min(0f)] public float manaPerRestSecond = 4f;
         [Min(0)] public int startingHealthTonics = 3;
@@ -46,6 +48,8 @@ namespace Polaris
         [Min(0.1f)] public float mageCarryLimitKg = 4f;
         [Min(0.01f)] public float kgPerPackSlot = FieldInventory.DefaultKgPerSlot;
         [Min(1)] public int[] packUpgradeCosts = { 120, 240 };
+        [Min(1)] public int dampingCaseCost = 180;
+        [Range(0,100)] public int sporeIntegrityLoss = 20;
 
         public SampleSite[] additionalSamples = new SampleSite[0];
         [Min(1)] public int hazardDamage = 20;

@@ -41,6 +41,7 @@ namespace Polaris.Tests
         [UnityTest]
         public IEnumerator CampChoiceControlsPickupAndCannotChangeMidExpedition()
         {
+            field.SetSetupOpen(true);
             field.display.Render(field);
             Assert.IsTrue(ui.Q<Button>("fighter").ClassListContains("selected"));
             var mage = ui.Q<Button>("mage");
@@ -59,17 +60,71 @@ namespace Polaris.Tests
             field.Interact();
             Assert.IsEmpty(field.Run.Inventory.Items);
             field.SetInventoryOpen(true);
-            Assert.AreEqual(2.6f, field.Run.Inventory.MassKg, 0.0001f);
+            Assert.AreEqual(2.9f, field.Run.Inventory.MassKg, 0.0001f);
             field.ApplyExplorerDamage(10, "Test");
             Assert.IsTrue(field.UseHealthTonic());
             Assert.IsTrue(field.DropReserve(24));
             field.SetInventoryOpen(false);
+            for (int i = 0; i < 12; i++) field.Weapon.Advance(.2f,false,true,false);
             field.Interact();
             Assert.AreEqual(1, field.Run.Inventory.Items.Count);
             Assert.AreEqual(4f, field.Run.Inventory.MassKg, 0.0001f);
             field.display.Render(field);
             StringAssert.Contains("MAGE", ui.Q<Label>("field-role").text);
             StringAssert.Contains("4.0 / 4.0 kg", ui.Q<Label>("carry-weight").text);
+        }
+
+        [Test]
+        public void CameraFollowsRealSprintTravelAndSettlesWithoutChangingLook()
+        {
+            field.Deploy();
+            var eye=player.View.transform;
+            var rest=eye.localPosition;
+            var rotation=eye.localRotation;
+            Travel(25);
+            Assert.AreEqual(rest,eye.localPosition);
+            float left=0,right=0,low=0,high=0;
+            for(int i=0;i<80;i++)
+            {
+                player.Move(i%20<10 ? Vector2.right : Vector2.left,Vector2.zero,true,Step);
+                var offset=eye.localPosition-rest;
+                left=Mathf.Min(left,offset.x); right=Mathf.Max(right,offset.x);
+                low=Mathf.Min(low,offset.y); high=Mathf.Max(high,offset.y);
+                Assert.Less(offset.magnitude,.034f);
+                Assert.AreEqual(rotation,eye.localRotation);
+            }
+            Assert.Less(left,-.01f); Assert.Greater(right,.01f);
+            Assert.Less(low,-.02f); Assert.Greater(high,.02f);
+            for(int i=0;i<12;i++) player.Move(Vector2.zero,Vector2.zero,true,Step);
+            Assert.AreEqual(rest,eye.localPosition);
+            player.CameraMotionStrength=0;
+            Travel(24,true);
+            Assert.AreEqual(rest,eye.localPosition);
+        }
+
+        [Test]
+        public void JumpPauseAndBoardingDoNotCarryCameraOffsetsForward()
+        {
+            field.Deploy();
+            var eye=player.View.transform;
+            var rest=eye.localPosition;
+            Travel(20,true);
+            Assert.AreNotEqual(rest,eye.localPosition);
+            player.Move(Vector2.up,Vector2.zero,true,Step,true);
+            for(int i=0;i<11;i++) player.Move(Vector2.up,Vector2.zero,true,Step);
+            Assert.IsFalse(player.Grounded);
+            Assert.AreEqual(rest,eye.localPosition);
+            player.PlaceAt(field.insertion);
+            Travel(20,true);
+            field.SetPaused(true);
+            Assert.AreEqual(rest,eye.localPosition);
+            field.SetPaused(false);
+            Travel(20,true);
+            Assert.AreNotEqual(rest,eye.localPosition);
+            player.Sit(field.transports[0].entry);
+            Assert.AreEqual(rest,eye.localPosition);
+            player.PlaceAt(field.insertion);
+            Assert.AreEqual(rest,eye.localPosition);
         }
 
         [Test]

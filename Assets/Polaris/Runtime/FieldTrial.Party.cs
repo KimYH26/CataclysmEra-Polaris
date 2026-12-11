@@ -20,9 +20,11 @@ namespace Polaris
         internal bool Shared => proxy || (party != null && party.Running);
         internal bool Simulating => !Replica && (Shared || (!Paused && !Aboard && Run.Phase == ExpeditionPhase.InField));
         internal FieldTrial[] Team => proxy ? hostWorld.team : team;
-        internal bool OnFoot => Run.Phase == ExpeditionPhase.InField && !Aboard;
+        internal bool OnFoot => Run.Phase == ExpeditionPhase.InField && !Aboard && !Falling;
         TonicStack GroundStock(TonicStack stock) => !proxy ? stock :
             stock == Run.Inventory.HealthTonics ? hostWorld.Run.Inventory.HealthTonics : hostWorld.Run.Inventory.ManaTonics;
+
+        internal enum TriggerOrder { Release, Tap, Hold }
 
         internal enum Order : byte
         {
@@ -46,8 +48,8 @@ namespace Polaris
 
         internal sealed partial class Party : IDisposable
         {
-            const int Version = 1;
-            internal enum Packet : byte { Hello, Lobby, Ready, Start, Input, World, Settled }
+            const int Version = 10;
+            internal enum Packet : byte { Hello, Lobby, Ready, Start, Input, World, Settled, Hall }
             readonly FieldTrial f;
             readonly PartyWire.Link[] peers = new PartyWire.Link[4];
             readonly bool[] ready = new bool[4], settled = new bool[4];
@@ -72,8 +74,9 @@ namespace Polaris
             // the start packet. Never overwrite the guest's saved camp preferences.
             internal ExplorerRole? ConfirmedRole => Guest && Running ? plans[Slot].role : null;
             internal int? ConfirmedSlots => Guest && Running ? plans[Slot].slots : null;
+            internal bool? ConfirmedCase => Guest && Running ? plans[Slot].dampingCase : null;
             internal CampLoadout? ConfirmedPack => Guest && Running
-                ? new CampLoadout(plans[Slot].health,plans[Slot].mana,plans[Slot].supply) : null;
+                ? new CampLoadout(plans[Slot].health,plans[Slot].mana,plans[Slot].supply,plans[Slot].gear) : null;
             internal ExpeditionTime TimeOfDay { get; private set; }
             internal string Roster { get; private set; } = "";
             internal bool CanStart => Online && !Connecting && !Guest && !Running && f.LoadoutFits &&
@@ -84,27 +87,33 @@ namespace Polaris
             struct Plan
             {
                 public ExplorerRole role;
+                public FieldGear gear;
+                public bool dampingCase;
                 public int slots, health, mana, supply;
                 public void Write(BinaryWriter w)
                 {
                     w.Write((byte)role); w.Write(slots); w.Write(health); w.Write(mana); w.Write(supply);
+                    w.Write((byte)gear); w.Write(dampingCase);
                 }
                 public static Plan Read(BinaryReader r) => new Plan { role = (ExplorerRole)r.ReadByte(),
-                    slots = r.ReadInt32(), health = r.ReadInt32(), mana = r.ReadInt32(), supply = r.ReadInt32() };
+                    slots = r.ReadInt32(), health = r.ReadInt32(), mana = r.ReadInt32(), supply = r.ReadInt32(),
+                    gear = (FieldGear)r.ReadByte(), dampingCase = r.ReadBoolean() };
             }
 
             Plan LocalPlan()
             {
                 var p = f.PlannedLoadout;
                 return new Plan { role = f.SelectedRole, slots = f.NextPackCapacity,
-                    health = p.HealthTonics, mana = p.ManaTonics, supply = p.Reserve };
+                    dampingCase = f.Camp.HasDampingCase,
+                    health = p.HealthTonics, mana = p.ManaTonics, supply = p.Reserve, gear = p.Gear };
             }
 
             bool Valid(Plan p)
             {
                 if ((int)p.role > 1 || p.slots < f.rules.packSlots || p.slots > f.rules.packSlots + f.rules.packUpgradeCosts.Length ||
                     p.health < 0 || p.mana < 0 || p.supply < 0 || (p.role != ExplorerRole.Mage && p.mana != 0)) return false;
-                double mass = f.Weapon.FixedIssueMassKg + p.supply * f.Weapon.RoundMassKg +
+                if (!FieldKit.Valid(p.gear)) return false;
+                double mass = f.Weapon.IssueMass(p.gear) + p.supply * f.Weapon.RoundMassKg +
                     ((double)p.health + p.mana) * f.rules.tonicMassKg;
                 return mass <= f.PreviewLimitKg(p.role,p.slots) + FieldInventory.WeightToleranceKg;
             }
@@ -136,6 +145,7 @@ namespace Polaris
                 wire.Joined = Joined;
                 wire.Left = Left;
                 wire.Received = Receive;
+                wire.Voice = ReceiveVoice;
                 deadline = Time.realtimeSinceStartup + (wire.Relayed ? 25 : 12);
                 Count = host ? 1 : 0;
                 Notice = "Connecting...";
@@ -166,6 +176,9 @@ namespace Polaris
                 if (Guest) { lost = true; return; }
                 int i = link.slot;
                 peers[i] = null;
+                visitors[i] = default;
+                HideAvatar(i);
+                if (playback) playback.Forget(i);
                 ready[i] = false;
                 RemoveActor(i, true);
                 Lobby();
@@ -174,9 +187,10 @@ namespace Polaris
             void Lobby()
             {
                 Count = 1 + peers.Count(p => p != null);
-                Roster = "P1  Host";
+                Roster = $"P1  Host · {f.PlannedLoadout.Gear}";
                 for (int i=1;i<4;i++) if (peers[i] != null)
-                    Roster += $"    P{i+1}  " + (Running ? "In team" : ready[i] ? "Ready" : "Packing");
+                    Roster += $"    P{i+1}  " + (Running ? plans[i].gear.ToString() :
+                        ready[i] ? $"Ready · {plans[i].gear}" : "In lobby");
                 var data = PacketBytes(Packet.Lobby,w => {
                     w.Write(Count); w.Write(Running); w.Write((byte)f.SelectedTime); w.Write(Roster);
                     foreach (bool value in ready) w.Write(value);
@@ -191,11 +205,13 @@ namespace Polaris
                 {
                     if (Slot == 0 || (!Ready && !f.LoadoutFits)) return;
                     bool next = !Ready;
+                    if (next) f.Camp.Refresh();
                     server.Send(PacketBytes(Packet.Ready,w => { w.Write(next); LocalPlan().Write(w); }));
                     ready[Slot] = next;
                     return;
                 }
                 if (!CanStart) return;
+                Array.Clear(visitors,0,visitors.Length);
                 Running = true;
                 round++;
                 f.steps = f.shots = 0;
@@ -207,6 +223,7 @@ namespace Polaris
                     CreateActor(i, plans[i]);
                     peers[i].Send(PacketBytes(Packet.Start,w => {
                         w.Write(round); w.Write((byte)f.SelectedTime); plans[i].Write(w);
+                        f.grove.WriteLayout(w);
                     }));
                 }
                 Lobby();
@@ -215,6 +232,11 @@ namespace Polaris
             void Receive(PartyWire.Link link, BinaryReader r)
             {
                 var kind = (Packet)r.ReadByte();
+                if (kind == Packet.Hall)
+                {
+                    if (!Running) ReadHall(link,r);
+                    return;
+                }
                 if (!Guest)
                 {
                     int i = link.slot;
@@ -236,6 +258,7 @@ namespace Polaris
                         if (r.ReadInt32() != Version) throw new InvalidDataException();
                         Slot = r.ReadInt32();
                         if (Slot < 1 || Slot > 3) throw new InvalidDataException();
+                        f.Hall?.AssignSlot(Slot);
                         Connecting = false;
                         Notice = $"Joined as P{Slot+1}";
                         break;
@@ -245,13 +268,14 @@ namespace Polaris
                         SetTime(r);
                         Roster = r.ReadString();
                         for (int i=0;i<4;i++) ready[i] = r.ReadBoolean();
-                        if (!Running) ClearAvatars();
+                        if (!Running && f.Hall == null) ClearAvatars();
                         break;
                     case Packet.Start:
                         round = r.ReadInt32();
                         SetTime(r);
                         plans[Slot] = Plan.Read(r);
                         if (!Valid(plans[Slot])) throw new InvalidDataException();
+                        f.grove.ReadLayout(r);
                         Running = true;
                         f.DeployLocal();
                         Array.Clear(heardSteps,0,4);
@@ -274,7 +298,7 @@ namespace Polaris
                 var next = (ExpeditionTime)r.ReadByte();
                 if (next == TimeOfDay) return;
                 TimeOfDay = next;
-                f.lighting.Apply(next);
+                if (f.Hall == null) f.lighting.Apply(next);
             }
 
             internal void Tick()
@@ -296,6 +320,8 @@ namespace Polaris
                     return;
                 }
                 if (Running && !Guest) AdvanceHost();
+                TickRadio();
+                if (!Running && !Connecting) TickHall(now);
                 if (now < nextSend) return;
                 nextSend = now + (Running ? 0.075f : 0.5f);
                 if (Guest)
@@ -324,6 +350,9 @@ namespace Polaris
                 ++attempt;
                 Connecting = false;
                 JoinCode = pendingCode = null;
+                DisposeRadio();
+                self?.Remove();
+                self=null;
                 if (wire == null) return;
                 wire.Dispose();
                 wire = null;

@@ -6,6 +6,7 @@ namespace Polaris
     public sealed partial class FieldTrial
     {
         bool remoteLamp, resting;
+        PoseFlags remotePose;
         int boardingRevision;
         GameObject effectsRoot;
 
@@ -25,6 +26,7 @@ namespace Polaris
                 a.proxy = true;
                 a.hostWorld = f;
                 a.proxyRole = p.role;
+                a.CaseEquipped = p.dampingCase;
                 a.rules = f.rules;
                 a.transports = f.transports;
                 a.surveySites = f.surveySites;
@@ -44,7 +46,7 @@ namespace Polaris
                 a.Weapon.Initialize(a.explorer.View,a.effectsRoot.transform);
                 foreach (var renderer in a.Weapon.GetComponentsInChildren<Renderer>(true)) renderer.enabled = false;
                 a.Weapon.ShotSound += a.OnShotSound;
-                a.Weapon.Issue(p.supply);
+                a.Weapon.Issue(p.supply, p.gear, showModel:false);
                 a.Weapon.SetEquipped(true);
                 a.Run = new Expedition(f.rules.startingHealth,f.rules.packSlots,f.rules.integrityLossPerDamage,null,f.rules.kgPerPackSlot);
                 a.Run.Deploy(p.slots);
@@ -72,6 +74,7 @@ namespace Polaris
                             a.pickups.Find(p => p.Sample == item)?.Place(at);
                     }
                     if (a.Ride) a.Ride.Release(a.explorer);
+                    a.tumble?.Dispose();
                     if (a.explorer) Destroy(a.explorer.gameObject);
                     Destroy(a.effectsRoot);
                     Destroy(a.gameObject);
@@ -84,11 +87,13 @@ namespace Polaris
             {
                 float dt = Time.deltaTime;
                 foreach (var truck in f.transports) if (truck.Moving) truck.Advance(dt);
+                f.grove.Check(f.team);
                 bool done = true;
                 for (int i=0;i<4;i++)
                 {
                     var a = f.team[i];
                     if (!a) continue;
+                    a.AdvanceFall(dt);
                     if (i == 0 && a.Paused)
                     {
                         a.Spells.Advance(dt);
@@ -106,15 +111,16 @@ namespace Polaris
                             a.Run.AdvanceBleeding(dt);
                             a.Run.Inventory.HealthTonics.Advance(dt);
                             a.Run.Inventory.ManaTonics.Advance(dt);
-                            if (a.resting || a.Aboard) a.explorer.Rest(dt);
-                            if (a.Weapon.Equipped) a.Weapon.Advance(dt,false,false,false);
+                            if (!a.Falling && (a.resting || a.Aboard)) a.explorer.Rest(dt);
+                            if (a.Weapon.Equipped) a.Weapon.Advance(dt,false,a.Weapon.TriggerHeld,false);
                         }
                     }
                     if (a.Run.Phase == ExpeditionPhase.InField || (i != 0 && !settled[i])) done = false;
                     if (i != 0)
                     {
                         ShowAvatar(i,a.Run.Phase == ExpeditionPhase.InField,a.explorer.transform.position,a.explorer.transform.eulerAngles.y,
-                            a.SelectedRole,a.remoteLamp && !a.Aboard,a.explorer.View.transform.forward,a.Aboard);
+                            a.SelectedRole,a.remoteLamp && a.OnFoot,a.explorer.View.transform.forward,a.Aboard,
+                            a.Weapon.Gear,a.CurrentMotion,a.fall);
                         if (a.OnFoot && heardSteps[i] != a.steps) avatars[i].Play(f.rules.sprintStep);
                         heardSteps[i] = a.steps;
                     }
@@ -128,26 +134,28 @@ namespace Polaris
 
             internal void SendOrder(Order order, int a, int b)
             {
-                if (!Running || server == null || f.Run.Phase != ExpeditionPhase.InField) return;
+                if (!Running || server == null || f.Falling || f.Run.Phase != ExpeditionPhase.InField) return;
                 server.Send(PacketBytes(Packet.Input,w => {
                     w.Write(round); w.Write(seatRevision); w.Write((byte)order); w.Write(a); w.Write(b);
                     w.Point(f.explorer.transform.position);
                     w.Write(f.explorer.transform.eulerAngles.y);
                     w.Write(f.explorer.View.transform.localEulerAngles.x);
                     w.Write(f.InventoryOpen); w.Write(f.FlashlightOn);
-                    w.Write(f.explorer.Grounded);
+                    w.Write((byte)f.LocalPose);
                 }),order == Order.Move);
             }
 
             void ReadOrder(int i, BinaryReader r)
             {
                 var a = f.team[i];
-                if (!a || a.Run.Phase != ExpeditionPhase.InField || r.ReadInt32() != a.boardingRevision) return;
+                if (!a || a.Falling || a.Run.Phase != ExpeditionPhase.InField || r.ReadInt32() != a.boardingRevision) return;
                 var order = (Order)r.ReadByte();
                 int n = r.ReadInt32(), option = r.ReadInt32();
                 var pos = r.Point();
                 float yaw = r.Number(), pitch = r.Number();
-                bool bag = r.ReadBoolean(), lamp = r.ReadBoolean(), grounded = r.ReadBoolean();
+                bool bag = r.ReadBoolean(), lamp = r.ReadBoolean();
+                var pose = (PoseFlags)r.ReadByte();
+                bool grounded = (pose & PoseFlags.Airborne) == 0;
                 if (!(Mathf.Abs(pos.x)<=90 && Mathf.Abs(pos.z-3)<=106 && pos.y>=-8 && pos.y<=32 &&
                     yaw>=0 && yaw<=360 && pitch>=0 && pitch<=360)) return;
                 if (a.Aboard)
@@ -170,6 +178,8 @@ namespace Polaris
                 a.explorer.transform.SetPositionAndRotation(pos,Quaternion.Euler(0,yaw,0));
                 a.explorer.View.transform.localRotation = Quaternion.Euler(pitch,0,0);
                 a.remoteLamp = lamp && f.SelectedTime == ExpeditionTime.Night;
+                a.remotePose = pose;
+                if (bag || (pose & PoseFlags.Stowed) != 0) a.Weapon.ReadTrigger(false,false);
                 if (a.InventoryOpen != bag) a.SetInventoryOpen(bag,false);
                 var pack = a.Run.Inventory;
                 switch (order)
@@ -199,7 +209,13 @@ namespace Polaris
                         if (n>=0 && n<a.pickups.Count) a.Drop(a.pickups[n].Sample);
                         break;
                     case Order.Equipment:
-                        if (!bag) a.Weapon.Advance(0,false,n==1,option==1);
+                        if (!bag && (pose & PoseFlags.Stowed) == 0)
+                        {
+                            var trigger = (TriggerOrder)n;
+                            bool held = trigger == TriggerOrder.Hold && a.Weapon.Gear == FieldGear.Carbine;
+                            bool fire = a.Weapon.ReadTrigger(trigger == TriggerOrder.Tap || held, held);
+                            a.Weapon.Advance(0,false,fire,option==1);
+                        }
                         break;
                     case Order.Spell: a.Spells.CastRemote(n); break;
                 }

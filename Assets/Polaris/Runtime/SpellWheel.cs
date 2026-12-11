@@ -100,17 +100,19 @@ namespace Polaris
             Color accent = last.HasValue ? SpellRing.ColorFor(last.Value.Effect) : Muted;
             quickSlot.style.borderLeftColor = accent;
             quickKey.style.backgroundColor = accent;
+            quickKey.text = GameOptions.KeyName(GameAction.Repeat);
             quickSpell.text = last?.ToString() ?? "Empty";
             int cost = last?.ManaCost ?? 0;
             quickState.EnableInClassList("shortage", cost > available);
-            string hint = last.HasValue ? $"{cost} MP    •    {CastStatus(cost, available, "Press 1 to cast")}" :
+            string hint = last.HasValue ? $"{cost} MP    •    {CastStatus(cost, available, $"Press {GameOptions.KeyName(GameAction.Repeat)} to cast")}" :
                 spells.Prepared.HasValue ? "[F]  Cast prepared spell" : "[Q]  Compose spell";
+            hint=GameOptions.Hint(hint);
             quickState.text = spells.Message.Length > 0 ? hint + "\n" + spells.Message : hint;
         }
 
         void RenderMana(FieldTrial field)
         {
-            var player = field.explorer;
+            var player = field.WalkingLobby ? field.Hall.Motor : field.explorer;
             int available = Mathf.FloorToInt(player.Mana);
             string amount = $"Mana   {available} / {player.MaxMana}";
             string rest = $"Rest  +{player.ManaPerRestSecond:0.##}/s";
@@ -136,19 +138,21 @@ namespace Polaris
             string text = spells.Prepared.HasValue
                 ? $"{spells.Prepared}    •    {required} MP\n{cast}      [Q]  Recompose"
                 : "[Q]  Compose spell";
+            text=GameOptions.Hint(text);
             status.text = spells.Message.Length > 0 ? text + "\n" + spells.Message : text;
         }
 
         public void Render(FieldTrial field)
         {
-            spells = field.Spells;
-            bool mage = field.SelectedRole == ExplorerRole.Mage && field.Run.Phase == ExpeditionPhase.InField;
+            bool lobby = field.WalkingLobby;
+            spells = lobby ? field.Hall.Spells : field.Spells;
+            bool mage = field.SelectedRole == ExplorerRole.Mage && (lobby || field.Run.Phase == ExpeditionPhase.InField);
             var visibility = mage ? DisplayStyle.Flex : DisplayStyle.None;
             manaPanel.style.display = packMana.style.display = seatMana.style.display = visibility;
             status.style.display = visibility;
             quickSlot.style.display = mage && !field.Paused && !field.Aboard && !field.InventoryOpen && !spells.Open
                 ? DisplayStyle.Flex : DisplayStyle.None;
-            if (mage) RenderMana(field);
+            if (mage && (!lobby || spells.Open)) RenderMana(field);
             overlay.style.display = spells.Open ? DisplayStyle.Flex : DisplayStyle.None;
             if (!spells.Open) { previous = default; return; }
             int size = Mathf.RoundToInt(Mathf.Clamp(Mathf.Min(root.layout.width * 0.8f, root.layout.height - 235), 220, 390));
@@ -196,6 +200,11 @@ namespace Polaris
 
         string Description(int i)
         {
+            if (spells.Practising && spells.Step==SpellStep.Effect)
+                return i==2 ? "Try restoring practice health. Your expedition stays unchanged." :
+                    "Preview the ring, mana cost and cooldown in the lobby.";
+            if (spells.Practising && spells.Step==SpellStep.Target && i==0)
+                return "Use a range disc as the practice creature.";
             if (spells.Step == SpellStep.Effect)
                 return i == 0 ? "Burn living creatures. You are safe inside the radius." :
                     i == 1 ? "Stop creatures in place and interrupt their attacks." :

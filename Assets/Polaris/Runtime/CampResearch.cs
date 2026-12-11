@@ -12,12 +12,14 @@ namespace Polaris
         {
             public readonly long Earned, Balance;
             public readonly int PackLevel;
+            public readonly bool DampingCase;
 
-            public Progress(long earned, long balance, int packLevel)
+            public Progress(long earned, long balance, int packLevel, bool dampingCase=false)
             {
                 Earned = earned;
                 Balance = balance;
                 PackLevel = packLevel;
+                DampingCase = dampingCase;
             }
         }
 
@@ -25,6 +27,7 @@ namespace Polaris
         public long? Total => saved?.Earned;
         public long? Balance => saved?.Balance;
         public int PackLevel => saved?.PackLevel ?? 0;
+        public bool HasDampingCase => saved?.DampingCase ?? false;
         public bool SaveFailed { get; private set; }
 
         public static CampResearch OpenLocal() => new CampResearch(CampFiles.LocalDirectory);
@@ -51,11 +54,13 @@ namespace Polaris
             if (long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out long total))
                 return new Progress(total, total, 0);
             var fields = value.Split('|');
-            if (fields.Length == 4 && fields[0] == "v2" &&
+            bool legacy = fields.Length == 4 && fields[0] == "v2";
+            bool current = fields.Length == 5 && fields[0] == "v3" && (fields[4] == "0" || fields[4] == "1");
+            if ((legacy || current) &&
                 long.TryParse(fields[1], NumberStyles.None, CultureInfo.InvariantCulture, out total) &&
                 long.TryParse(fields[2], NumberStyles.None, CultureInfo.InvariantCulture, out long balance) &&
                 int.TryParse(fields[3], NumberStyles.None, CultureInfo.InvariantCulture, out int level) && balance <= total)
-                return new Progress(total, balance, level);
+                return new Progress(total, balance, level, current && fields[4] == "1");
             throw new InvalidDataException("Invalid camp progress.");
         }
 
@@ -63,7 +68,7 @@ namespace Polaris
         {
             if (points <= 0) throw new ArgumentOutOfRangeException(nameof(points));
             return TryUpdate(current => new Progress(checked(current.Earned + points),
-                checked(current.Balance + points), current.PackLevel));
+                checked(current.Balance + points), current.PackLevel, current.DampingCase));
         }
 
         public bool TryBuyPackSlot(int expectedLevel, int cost)
@@ -72,7 +77,17 @@ namespace Polaris
             return TryUpdate(current =>
             {
                 if (current.PackLevel != expectedLevel || current.Balance < cost) return null;
-                return new Progress(current.Earned, current.Balance - cost, checked(current.PackLevel + 1));
+                return new Progress(current.Earned, current.Balance - cost, checked(current.PackLevel + 1), current.DampingCase);
+            });
+        }
+
+        public bool TryBuyDampingCase(int cost)
+        {
+            if (cost <= 0) throw new ArgumentOutOfRangeException(nameof(cost));
+            return TryUpdate(current =>
+            {
+                if (current.DampingCase || current.Balance < cost) return null;
+                return new Progress(current.Earned, current.Balance - cost, current.PackLevel, true);
             });
         }
 
@@ -92,7 +107,7 @@ namespace Polaris
                     }
                     var progress = next.Value;
                     CampFiles.WriteLocked(path, FormattableString.Invariant(
-                        $"v2|{progress.Earned}|{progress.Balance}|{progress.PackLevel}"));
+                        $"v3|{progress.Earned}|{progress.Balance}|{progress.PackLevel}|{(progress.DampingCase ? 1 : 0)}"));
                     saved = progress;
                 }
                 SaveFailed = false;

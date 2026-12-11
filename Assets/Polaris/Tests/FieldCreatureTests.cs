@@ -386,7 +386,7 @@ namespace Polaris.Tests
             BlockSight();
             Shoot();
             Assert.AreEqual(60, creature.Health);
-            Assert.AreEqual(7, trial.Weapon.Loaded);
+            Assert.AreEqual(19, trial.Weapon.Loaded);
             wall.SetActive(false);
             Physics.SyncTransforms();
             var body = creature.transform.Find("Body");

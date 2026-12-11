@@ -37,7 +37,7 @@ namespace Polaris.Tests
             field.Deploy();
             Assert.AreEqual(3, Health.Count);
             Assert.Zero(Mana.Count);
-            Assert.AreEqual(2.3f, field.Run.Inventory.MassKg, 0.0001f);
+            Assert.AreEqual(2.6f, field.Run.Inventory.MassKg, 0.0001f);
             Assert.IsFalse(field.UseHealthTonic());
             Assert.AreEqual(3, Health.Count);
             Assert.Zero(Health.ResetIn);
@@ -74,7 +74,7 @@ namespace Polaris.Tests
                 field.rules.tonicResetSeconds = 2;
                 field.SelectRole(ExplorerRole.Mage);
                 field.Deploy();
-                Assert.AreEqual(2.6f, field.Run.Inventory.MassKg, 0.0001f);
+                Assert.AreEqual(2.9f, field.Run.Inventory.MassKg, 0.0001f);
                 field.ApplyExplorerDamage(80, "Test");
                 field.Spells.Begin();
                 field.Spells.Choose((int)SpellEffect.Mend);

@@ -78,7 +78,7 @@ namespace Polaris.Tests
                 Assert.AreEqual(before + gains[i], field.explorer.Mana, 0.001f);
                 Assert.AreEqual(30, Stock.ResetIn);
                 Assert.AreEqual(2 - i, Stock.Count);
-                Assert.AreEqual(2.3f + (2 - i) * 0.1f, field.Run.Inventory.MassKg, 0.0001f);
+                Assert.AreEqual(2.6f + (2 - i) * 0.1f, field.Run.Inventory.MassKg, 0.0001f);
                 Assert.IsEmpty(field.Run.Inventory.Items);
                 Assert.AreEqual(6, field.Spells.Cooldown);
                 Assert.AreEqual(field.Spells.Prepared, field.Spells.LastCast);
@@ -155,7 +155,7 @@ namespace Polaris.Tests
             field.SelectRole(ExplorerRole.Fighter);
             field.Deploy();
             Assert.Zero(Stock.Count);
-            Assert.AreEqual(2.3f, field.Run.Inventory.MassKg, 0.0001f);
+            Assert.AreEqual(2.6f, field.Run.Inventory.MassKg, 0.0001f);
             Assert.IsFalse(field.UseManaTonic());
             field.SetInventoryOpen(true);
             field.display.Render(field);

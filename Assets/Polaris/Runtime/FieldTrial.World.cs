@@ -25,6 +25,7 @@ namespace Polaris
             {
                 var owner = f.team[slot];
                 var pack = owner.Run.Inventory;
+                w.Write(f.grove.Spent);
                 for (int i=0;i<4;i++)
                 {
                     var a = f.team[i];
@@ -33,6 +34,9 @@ namespace Polaris
                     w.Write(a.Run.Phase == ExpeditionPhase.InField); w.Write(a.Aboard); w.Point(a.explorer.transform.position);
                     w.Write(a.explorer.transform.eulerAngles.y); w.Point(a.explorer.View.transform.forward);
                     w.Write((byte)a.SelectedRole); w.Write(a.proxy ? a.remoteLamp : a.FlashlightOn);
+                    w.Write((byte)a.Weapon.Gear); a.CurrentMotion.Write(w);
+                    w.Write(a.Falling);
+                    a.fall?.Write(w);
                     w.Write(a.steps); w.Write(a.shots); w.Write(a.Spells.CastNumber);
                     w.Write(MageSpells.Code(a.Spells.LastCast)); w.Point(a.Spells.PulseOrigin);
                 }
@@ -63,17 +67,23 @@ namespace Polaris
 
             void ReadWorld(BinaryReader r)
             {
+                f.grove.Mirror(r.ReadUInt64());
                 for (int i=0;i<4;i++)
                 {
                     if (!r.ReadBoolean()) { HideAvatar(i); continue; }
                     bool active = r.ReadBoolean(), seated = r.ReadBoolean();
                     var pos = r.Point(); float yaw = r.ReadSingle(); var look = r.Point();
                     var role = (ExplorerRole)r.ReadByte(); bool lamp = r.ReadBoolean();
+                    var gear = (FieldGear)r.ReadByte(); var motion = TeamMotion.Read(r);
+                    if (!FieldKit.Valid(gear)) throw new InvalidDataException();
+                    var fall=r.ReadBoolean() ? receivedFalls[i] : null;
+                    fall?.Read(r);
+                    if (i==Slot) f.MirrorFall(fall,pos);
                     int steps = r.ReadInt32(), shots = r.ReadInt32(), cast = r.ReadInt32(), spell = r.ReadInt32();
                     var center = r.Point();
                     if (i != Slot)
                     {
-                        ShowAvatar(i,active,pos,yaw,role,lamp && !seated,look,seated);
+                        ShowAvatar(i,active,pos,yaw,role,lamp && !seated,look,seated,gear,motion,fall);
                         if (active && steps != heardSteps[i]) avatars[i].Play(f.rules.sprintStep);
                         if (active && shots != heardShots[i]) avatars[i].Play(f.Weapon.ReportSound);
                     }

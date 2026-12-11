@@ -46,7 +46,7 @@ namespace Polaris
                 windup -= dt;
                 if (windup > 0f) return;
                 warning.Hide();
-                voice.PlayOneShot(slam);
+                voice.PlayOneShot(slam,GameOptions.EffectsGain);
                 strikeLeft = StrikeDuration;
                 cooldown = attackInterval;
                 State = CreatureState.Return;
@@ -85,7 +85,7 @@ namespace Polaris
                 windup = windupSeconds;
                 warning ??= new SpellRing(trial, transform, "Listener strike");
                 warning.Show(target + Vector3.up * 0.12f, slamRadius, new Color(1f, 0.16f, 0.06f), true);
-                voice.PlayOneShot(warningCall);
+                voice.PlayOneShot(warningCall,GameOptions.EffectsGain);
             }
             else if (pursuitLeft <= 0f || !agent.hasPath)
             {

@@ -10,7 +10,7 @@ using UnityEngine.UIElements;
 
 namespace Polaris.Tests
 {
-    // These fixtures exercise exact carry thresholds with a fixed 2 kg starting load.
+    // Exclude default tonics when testing exact carry thresholds.
     public abstract class FixedLoadTests
     {
         FieldRules testRules;
@@ -47,6 +47,7 @@ namespace Polaris.Tests
             Assert.AreEqual(ExpeditionPhase.Briefing, trial.Run.Phase);
             SetFixedLoad(trial);
             trial.Deploy();
+            Assert.IsTrue(trial.Weapon.ChangeReserve(-12)); // Start these movement and sample tests at exactly 2 kg.
         }
 
         [Test]
